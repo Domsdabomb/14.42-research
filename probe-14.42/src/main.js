@@ -93,7 +93,8 @@ async function main() {
   await load_script('src/measure/got-scan-v6.js');
   await load_script('src/measure/k1-fixture-v7.js');
   await load_script('src/measure/k1-locate-v7.js');
-  await load_script('src/measure/k1-test-v7.js');
+  await load_script('src/measure/k1-diag-v8.js');
+  await load_script('src/measure/k1-test-v8.js');
   await fontseg_measure_main();
 }
 //#endregion
