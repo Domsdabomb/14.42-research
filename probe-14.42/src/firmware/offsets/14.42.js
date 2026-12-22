@@ -19,6 +19,10 @@ const MEASURED_FROM_VT = {
   observer_wrapper_vtable: -0x366f8,
   // Candidate callable table at functionAP-0x8180. Slot 0 equals slot 4,
   // slot 2 is the wk_function_slot2 candidate. Not yet gate-verified.
+  // Probe v7 (K1 trigger test) reads slot 2 at this table and requires
+  // its delta to be -0x29a9078. Setjmp/longjmp candidate D (libc+0x5de20
+  // at GOT+0x2a68, libc+0x5de70 at GOT+0x2a40) is tested; the result is
+  // not measured yet.
   wk_function_ap_cand: -0x3e878,
   wk_function_slot2_cand: -0x29a9078,
   // GOT scan: 31-entry libkernel import cluster (span 0x478e0) at slots

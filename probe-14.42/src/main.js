@@ -91,6 +91,8 @@ async function main() {
 
   await load_script('src/measure/fontseg-1442.js');
   await load_script('src/measure/got-scan-v6.js');
+  await load_script('src/measure/k1-fixture-v7.js');
+  await load_script('src/measure/k1-test-v7.js');
   await fontseg_measure_main();
 }
 //#endregion
