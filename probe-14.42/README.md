@@ -1,17 +1,23 @@
 # PS5 14.42 fontRanges calibration probe
 
 Status: **measurement probe only. Not calibrated yet (`calibrated: false`).**
-Eight 14.42 console runs completed Stage 1/2 and the object-graph walk. Runs
-5 and 6 (probe v6) completed the 1 MiB GOT scan and ended with `VERDICT
-MEASURE_OK cycles=71`. Probe v7 (`k1-fixture-v7.js`, `k1-locate-v7.js`,
+Nine 14.42 console runs completed Stage 1/2 and the object-graph walk. Runs
+5 and 6 (probe v6) completed the 1 MiB GOT scan (`VERDICT MEASURE_OK
+cycles=71`). Probe v7 (`k1-fixture-v7.js`, `k1-locate-v7.js`,
 `k1-test-v7.js`) ported the 14.20 K1 trigger (stage buffer, `locate_stage`,
 fake graph at CF+`0x58`, callable object) and tested one libc-band
-setjmp/longjmp pair (candidate D). Run 7 reached the K1 test: candidate D
-gave no jmp_buf (`MEASURE-K1-SJ ok=0`), CF+0x58 restored ok. Run 8 (probe v7
-plus the `time` self-test) gave `MEASURE-K1-DIAG time=0`, abort
-`K1_DIAG_NO_CALL`, restore ok=1: the trigger did not reach the callable.
-Probe v8 (`k1-diag-v8.js`, `k1-test-v8.js`) isolates where the trigger
-stops before the setjmp test. v8 is committed, not yet run.
+setjmp/longjmp pair (candidate D). Run 7 reached the K1 test: no jmp_buf
+(`MEASURE-K1-SJ ok=0`), CF+0x58 restored ok. Run 8 (probe v7 plus the `time`
+self-test) gave `MEASURE-K1-DIAG time=0`, abort `K1_DIAG_NO_CALL`: the
+trigger did not reach the callable. Run 9 (probe v8) reached
+`MEASURE-K1-DIAG-GOT` (`time=0x8002f4cb0`, cycles=118) and sent all 1109 GOT
+dumps, then no further K1 beacon: the WebProcess died (or queued beacons
+were lost) during `reachTest` or later. v8 also preset the relay
+`m_callback` to `callable` exact, which is wrong: WebKit 2.42
+`WeakHashSet::forEach` builds a `WeakPtr`, whose ref adds 1 at `graph+0xb0`.
+Probe v9 keeps the file names `k1-diag-v8.js`/`k1-test-v8.js`, calls no
+libc function before the setjmp step, keeps the pack default
+`W64(0xb0, callable - 1)`, and sends sync-XHR marks before each trigger.
 
 Facts from runs 5 and 6:
 
@@ -29,11 +35,9 @@ Facts from runs 5 and 6:
 
 Text scanning is disabled: WebKit `.text` is execute-only, so every text read
 with this primitive kills the WebProcess (runs 3 and 4 stopped at the first
-text chunk). `src/main.js` loads, in order: `core.js`,
-`firmware/offsets/14.42.js`, `firmware/calibration/14.42.js`,
-`measure/fontseg-1442.js`, `measure/got-scan-v6.js`, `measure/k1-fixture-v7.js`,
-`measure/k1-locate-v7.js`, `measure/k1-diag-v8.js`, `measure/k1-test-v8.js`.
-Probe v6 adds `got-scan-v6.js`: it replaces `fr_scan_got()` and logs the real
+text chunk). `src/main.js` loads `core.js`, the firmware tables, then `fontseg-1442.js`,
+`got-scan-v6.js`, `k1-fixture-v7.js`, `k1-locate-v7.js`, `k1-diag-v8.js` and
+`k1-test-v8.js`. Probe v6 adds `got-scan-v6.js`: it replaces `fr_scan_got()` and logs the real
 external entries outside the dump window, all `0x50` pairs over all external
 entries, the `0x50` partner slots of the `0x2828` value, and all value
 clusters. Probe v8 overrides `fr_sync_cycle` (captures the cycle-5 target
@@ -68,35 +72,41 @@ setjmp/longjmp test. It does **not** run the 14.20 native chain; that needs
    value pairs. No extra cycles.
 5. **No text scan.** `.text` reads fault and kill the WebProcess; the probe
    logs `MEASURE-TEXT-SKIP` and finishes the scan at about 71 cycles.
-6. **K1 trigger test (probe v8).** On top of the v6 scan: reads candidate D
-   slots fresh, builds the `0x20000` stage buffer (14.20 TTF, signature at
-   `0x300`, nonce at `0x2d0`), adds the stage FontFace and target FontFace to
-   `font_sets[1]`, locates the stage backing through CF+`0x58`, probes
-   `FontFace.sizeAdjust` (`MEASURE-K1-ATTR`: `hasSA`, setter parse check),
+6. **K1 trigger test (probe v9, files `k1-diag-v8.js`/`k1-test-v8.js`).**
+   On top of the v6 scan: reads candidate D slots fresh, builds the `0x20000`
+   stage buffer (14.20 TTF, signature at `0x300`, nonce at `0x2d0`), adds the
+   stage and target FontFaces to `font_sets[1]`, locates the stage backing
+   through CF+`0x58`, probes `FontFace.sizeAdjust` (`MEASURE-K1-ATTR`),
    writes the 14.20 fake callback graph at CF+`0x58` (counts restored),
    checks callable slot 2 (`apTable + 0x10`, delta `-0x29a9078`), reads libc
-   `time` at GOT+`0x2018`, and runs two diagnostics in `k1-diag-v8.js`:
-   - `MEASURE-K1-REACH`: stage copy of the fake client vtable (`graph+0x500`),
-     slot4/slot6 = empty stub (`-0x31971c8`), slot7 = `time`. `time` runs as
-     the client `deref` with `rdi = client` and writes the epoch at
-     `graph+0x18`; `reached=1` proves `iterateClients` used the fake client.
-   - `MEASURE-K1-RELAY`: real fake client vtable, observer `m_callback` =
-     `callable` exact (not `callable - 1`), working trigger (`display`,
-     fallback `sizeAdjust`); `time(buf)` must write the epoch at
-     `K1_JMPBUF_ORIG`; `ok=1` proves the callable table and relay.
-   Triggers: `display` `'block'`/`'swap'`, `unicodeRange`
-   `'U+0-10FFFF'`/`'U+1-10FFFE'`, `sizeAdjust` `'110%'`/`'111%'` (only when
-   exposed); each setter calls `fontPropertyChanged(face)`. No relay →
-   abort `K1_RELAY_FAIL`. After a relay hit, the setjmp step repacks the
-   graph with `m_callback = callable`, callable `[0]=apTable`, `[8]=bufAddr`,
-   `[0x10]=sjAddr`, fires the trigger (`MEASURE-K1-PRE` → `MEASURE-K1-SJ`),
-   then writes `ljAddr` and fires again (`MEASURE-K1-LJ-PRE`/`-POST`).
-   CF+`0x58` is restored after. Do not set `target.family` while the packed
-   graph is live: WebKit 2.42 `CSSFontFace::setFamilies` calls
+   `time` at GOT+`0x2018` (logged only, never called), then runs
+   `k1_diag_make` with no libc call:
+   - `MEASURE-K1-REACH` (`-SA`, `-UR`): fake client vtable copy at
+     `graph+0x500`, slot4/slot6 = real `CSSFontFaceSet::ref`, other slots =
+     empty stub (`-0x31971c8`). A hit calls `ref(rdi=client)`: `m_refCount`
+     at `graph+0x28` goes `0x100` → `0x101` (ref only) or `0x102` (ref and
+     slot4); `hit=1` proves `iterateClients` used the fake client. Order `sa`
+     (if `hasSA`), `display`, `ur`; none → abort `K1_REACH_FAIL`.
+   - `MEASURE-K1-RELAY`: real fake client vtable and packed graph (observer
+     `m_callback` = `callable - 1`; the `WeakPtr` built in
+     `WeakHashSet::forEach` adds 1). Callable `[0]=apTable`, `[8]=fakeArg`
+     (`graph+0x400`), `[0x10]`=real ref. A hit calls `ref(fakeArg)` and moves
+     the stage word at `fakeArg+0x10` from `0x21` to `0x22`; `ok=0` → abort
+     `K1_RELAY_FAIL`.
+   - Sync-XHR marks (`K1-SYNC-REACH`, `-RELAY`, `-SJ`, `-LJ`) go to
+     `/beacon/<tag>` before each trigger, so the host log keeps the last mark
+     if the WebProcess dies.
+   Triggers: `sizeAdjust` `'110%'`/`'111%'`, `display` `'block'`/`'swap'`,
+   `unicodeRange` `'U+0-10FFFF'`/`'U+1-10FFFE'`; each setter calls
+   `fontPropertyChanged(face)`. After a relay hit, the setjmp step repacks
+   the graph (same `callable - 1` preset), callable `[0]=apTable`,
+   `[8]=bufAddr`, `[0x10]=sjAddr`, fires the reached trigger
+   (`MEASURE-K1-PRE` → `MEASURE-K1-SJ-DONE` → `MEASURE-K1-SJ`), then sets
+   `ljAddr` and fires again (`MEASURE-K1-LJ-PRE`/`-POST`). CF+`0x58` is
+   restored after. Do not set `target.family` while the packed graph is
+   live: WebKit 2.42 `CSSFontFace::setFamilies` calls
    `fontPropertyChanged(face, oldFamily)` even for the same string, which
    touches the fake `m_facesLookupTable` (`graph+0x40`, value `0x10`).
-   Run 8 facts (vtable slots, `time=0x83f390cb0`) are in the comments of
-   `src/firmware/offsets/14.42.js`.
 
 The corrupted string has `m_length ~0x10FFFF`: one P45 redirect reads at
 most about 1 MiB. The 256-cycle limit covers the scans and the K1 test
@@ -118,8 +128,8 @@ probe-14.42/
   src/measure/k1-fixture-v7.js        probe v7 K1 fixtures + 10 pairs
   src/measure/k1-locate-v7.js         probe v7 K1 helpers + locate_stage
   src/measure/k1-test-v7.js           probe v7 test (not loaded)
-  src/measure/k1-diag-v8.js           probe v8 attr probe, reach/relay tests
-  src/measure/k1-test-v8.js           probe v8 test + candidate D
+  src/measure/k1-diag-v8.js           probe v9 attr probe, sync marks, reach/relay
+  src/measure/k1-test-v8.js           probe v9 test + candidate D
   analysis/analyze.py                 run 5 GOT dump analyzer
   LICENSE                 MIT (14.20 full chain)
 ```
@@ -153,27 +163,21 @@ to `probe-14.42/beacons.log`; send `beacons.log` back. `host.py` creates
 |---|---|
 | `MEASURE-VT` / `MEASURE-ANCHOR` | Stage-2 anchor pointer (absolute). |
 | `MEASURE-FA`, `MEASURE-CF` | Stage-1 leak and `CSSFontFace` backing pointer. |
-| `MEASURE-CLIENT-*`, `MEASURE-CLIENT-PICK` | Client objects, vtable pointers, `vtDelta`, observer table shape, pick. |
-| `MEASURE-OBSERVER*`, `MEASURE-WRAPPER*`, `MEASURE-REAL-K-*` | Observer/wrapper walk; `REAL-K` fields. |
-| `MEASURE-FUNCTION-AP`, `MEASURE-WRAPPER` | Observer wrapper vtable, `clientAP`, `clientAPDelta`, backing/promise. |
-| `MEASURE-CLIENT-VTABLE`, `MEASURE-FAKE-CLIENT-VTABLE`, `MEASURE-FUNCTION-VTABLE` | 8/8/6 vtable slots as deltas from VT; client slot 4 is the `wk_client_font_property_changed` candidate. |
-| `MEASURE-FUNCTION-TABLE-CAND` | Non-zero qwords around the candidate callable table (`functionAP - 0x8180`), deltas from VT. |
-| `MEASURE-RELATIONS` | Summary: `clientAP - fakeClientVt`, slot-4 delta, function-vtable delta. |
-| `MEASURE-GOT-WIN/CHUNK/CL-*/EXT-*`, `MEASURE-GOT-BEST`, `MEASURE-LK-CL-*` | GOT window summary, clusters, entries `slotDelta@value`, libkernel cluster. |
-| `MEASURE-GOT-Q-LOW/MID/HI`, `MEASURE-GOT-BASE` | Qwords at 14.20 GOT slots, base delta candidate. |
-| `MEASURE-GOT-DUMP-*`, `MEASURE-GOT-EXTREST*`, `MEASURE-GOT-PAIR*`, `MEASURE-GOT-PAIR50*`, `MEASURE-GOT-LJ` | GOT dump, outside-window entries, value pairs, 0x50 pairs, `0x2828` partner slots. |
+| `MEASURE-CLIENT-*`, `MEASURE-OBSERVER*`, `MEASURE-WRAPPER*`, `MEASURE-REAL-K-*` | Client objects, vtable pointers, `vtDelta`, observer/wrapper walk, `REAL-K` fields. |
+| `MEASURE-FUNCTION-AP`, `-CLIENT-VTABLE`, `-FAKE-CLIENT-VTABLE`, `-FUNCTION-VTABLE`, `-FUNCTION-TABLE-CAND`, `MEASURE-RELATIONS` | `clientAP`, 8/8/6 vtable slots (deltas from VT), callable table candidate (`functionAP - 0x8180`), summary. |
+| `MEASURE-GOT-WIN/CHUNK/CL-*/EXT-*`, `-BEST`, `-Q-*`, `-BASE`, `-LK-CL-*`, `-DUMP-*`, `-EXTREST*`, `-PAIR*`, `-PAIR50*`, `-LJ` | GOT window, clusters, entries `slotDelta@value`, libkernel cluster, 14.20 slots, dump, outside-window entries, value pairs, 0x50 pairs. |
 | `MEASURE-TEXT-SKIP` | Text scan disabled because WebKit `.text` is execute-only. |
 | `MEASURE-K1-GOT` | Candidate D slots read fresh: setjmp `0x2a68`, longjmp `0x2a40`, delta, lib flag. |
 | `MEASURE-K1-LOCATE` | Stage backing located through CF+`0x58`: table/set/face/backing, nonce check. |
 | `MEASURE-K1-ATTR` | `sizeAdjust` exposure (`hasSA`), setter parse check (`throw`), `hasDisplay`, `hasUR`. |
 | `MEASURE-K1-WIRE`, `MEASURE-K1-RESTORE` | Fake graph written at CF+`0x58` (counts restored) and read back; final restore check. |
-| `MEASURE-K1-DIAG-GOT` | `time` at GOT+`0x2018`. |
-| `MEASURE-K1-REACH`, `-REACH-UR`, `-REACH-SA` | Fake client vtable probe: `v` = qword at `graph+0x18` after the trigger, `reached=1` if it is an epoch. |
-| `MEASURE-K1-RELAY`, `-RELAY-SA` | Real fake client vtable, `m_callback = callable` exact: `w` (offset), `time` at `buf`, `src`, `ok`. |
-| `MEASURE-K1-PRE` | Before the setjmp trigger: candidate, buffer, callable, apTable, slot2. |
+| `MEASURE-K1-DIAG-GOT`, `MEASURE-K1-VT` | `time` at GOT+`0x2018` (logged only); fake client vtable slots read fresh. |
+| `MEASURE-K1-REACH`, `-REACH-UR`, `-REACH-SA` | Fake client vtable probe: `c28` = fake client `m_refCount` after the trigger, `hit=1` if not `0x100`. |
+| `MEASURE-K1-REACH-SUM`, `MEASURE-K1-RELAY` | Reached kind (or `none`); relay probe: `arg10` = stage word at `fakeArg+0x10`, `ok=1` if `0x22`. |
+| `K1-SYNC-*`, `MEASURE-K1-PRE` | Sync mark before a trigger; before the setjmp trigger: candidate, buffer, callable, apTable, slot2. |
 | `MEASURE-K1-SJ` | Captured jmp_buf: rip, rsp, rbx, rbp, x87 cw, mxcsr, slot2, `rip-slot2`, `ok`. |
 | `MEASURE-K1-LJ-PRE`, `-LJ-POST` | Before the longjmp trigger, and after the setter returns to JS. |
-| `MEASURE-K1-RESULT`, `-ABORT` | Final K1 summary, or the failed step (`K1_RELAY_FAIL` = no relay; `K1_SJ_CAPTURE` = candidate miss). |
+| `MEASURE-K1-RESULT`, `-ABORT` | Final K1 summary, or the failed step (`K1_REACH_FAIL`, `K1_RELAY_FAIL`, `K1_SJ_CAPTURE`). |
 | `MEASURE-DONE` / `VERDICT` | Final cycle count and result. |
 
 All deltas are relative to the `MEASURE-VT` pointer (`hit - VT`). Negative
@@ -181,12 +185,11 @@ deltas mean the address is below VT.
 
 ## 14.20 reference deltas
 
-For sanity checking only (from the verified 14.20 bundle; **not** 14.42
-values; VT `0x71a08f0`): `wk_client_ap 0xcd2a0`, `wk_fake_client_vtable
-0xcd018` (gap `0x288`), slot 4 `wk_ret -0x317f1a0`, observer wrapper vtable
-`-0x36200`, offset table `wk_function_ap -0x3e380`, `wk_function_slot2
--0x299faf0`, `GOT_OFFSET 0x1cf000`. 14.20 gadget deltas (not repeated here)
-come from the PR #415 bundle. The probe does not assume these match 14.42.
+For sanity checking only (verified 14.20 bundle, **not** 14.42; VT
+`0x71a08f0`): `wk_client_ap 0xcd2a0`, `wk_fake_client_vtable 0xcd018` (gap
+`0x288`), slot 4 `wk_ret -0x317f1a0`, wrapper vtable `-0x36200`,
+`wk_function_ap -0x3e380`, `wk_function_slot2 -0x299faf0`, `GOT_OFFSET
+0x1cf000`. The probe does not assume these match 14.42.
 
 ## 14.42 measured deltas so far
 
@@ -211,9 +214,9 @@ slot `0x2950` and strerror slot `0x2970`. 14.42 does not use the 14.20
 setjmp slot `0x3e38` (reads 0) or longjmp slot `0x2828` (holds a pointer in
 another band, not libc), so the probe searches the GOT for the real pair.
 
-Hypothesis: VT RVA `0x71a0de8` gives `wk_client_ap 0x726dbd0`, fake vtable
-`0x726d948`, wrapper vtable `0x716a6f0`, slot 4 `0x4009c20`, callable table
-`0x7162570`, GOT `0x7370de8`. Not verified.
+Hypothesis (not verified): VT RVA `0x71a0de8` gives `wk_client_ap
+0x726dbd0`, fake vtable `0x726d948`, wrapper vtable `0x716a6f0`, slot 4
+`0x4009c20`, callable table `0x7162570`, GOT `0x7370de8`.
 
 ## Run 5 and run 6 GOT facts (14.42)
 
@@ -264,8 +267,10 @@ Notes:
 
 ## Risks and limits
 
-- **Runs 5, 6 and 8 passed restoration.** Run 8 ran probe v7 to
-  `K1_DIAG_NO_CALL` (`time=0`, `cycles=133`, restore ok=1).
+- **Runs 5, 6, 7 and 8 passed restoration.** Run 8 ran probe v7 to
+  `K1_DIAG_NO_CALL` (`time=0`, `cycles=133`, restore ok=1). Run 9 (probe v8)
+  stopped after `MEASURE-K1-DIAG-GOT` (cycles=118): no `K1-REACH`,
+  `K1-RELAY` or `K1-RESTORE` beacon arrived.
 - **FontRanges entry may be patched.** If 14.42 patched the reentrancy bug,
   Stage 1/2 stops with `MEASURE-ABORT stage1-no-leak` or `stage2-no-OOB`.
 - **Text is execute-only.** `.text` reads kill the WebProcess, so gadget RVAs
@@ -274,13 +279,12 @@ Notes:
 - **GOT base is a candidate.** `0x1d0000` is inferred from the libkernel
   cluster position; the dump and pair search are meant to confirm it.
 - **setjmp/longjmp pair is not confirmed.** Ten libc-band pairs are `0x50`
-  apart. Probe v8 tests candidate D (`setjmp` libc+`0x5de20` @ GOT+`0x2a68`,
-  `longjmp` libc+`0x5de70` @ GOT+`0x2a40`) through the K1 trigger: `setjmp`
-  must write a plausible FreeBSD jmp_buf (rip near slot2, rsp nonzero, x87
-  cw `0x037f`, mxcsr nonzero), then `longjmp` on the same buffer must return
-  to JS (`MEASURE-K1-LJ-POST`). A wrong candidate can kill the WebProcess;
-  the last `MEASURE-K1-*` beacon names the step that ran. To test another
-  pair, change `K1_CANDIDATE_INDEX` in `src/measure/k1-fixture-v7.js`.
+  apart. Probe v9 tests candidate D (`setjmp` libc+`0x5de20` @ GOT+`0x2a68`,
+  `longjmp` libc+`0x5de70` @ GOT+`0x2a40`): `setjmp` must write a plausible
+  FreeBSD jmp_buf (rip near slot2, rsp nonzero, x87 cw `0x037f`, mxcsr
+  nonzero), then `longjmp` must return to JS (`MEASURE-K1-LJ-POST`). A wrong
+  candidate can kill the WebProcess; the last beacon names the step. Change
+  `K1_CANDIDATE_INDEX` in `src/measure/k1-fixture-v7.js` for another pair.
 - **SVG/WebView process is one-shot.** After the run, close the User's Guide
   page to tear down the WebProcess. Reload the page for repeated runs.
 - **No kernel work.** This probe never touches the kernel. It gives userland
@@ -288,13 +292,14 @@ Notes:
 
 ## Next steps after the log
 
-1. Run probe v8 (copy `src/main.js`, `src/measure/k1-diag-v8.js`,
+1. Run probe v9 (copy `src/measure/k1-diag-v8.js` and
    `src/measure/k1-test-v8.js` to the PC folder) and send `beacons.log`.
-   Read in order: `K1-ATTR` (`hasSA`), `K1-REACH` (`reached`), `K1-RELAY`
-   (`ok`), `K1-PRE`, `K1-SJ`, `K1-LJ-PRE`/`-POST`, `K1-RESULT`.
-   `REACH reached=0` means the fake client was not used; `RELAY ok=0` means
-   the client was reached but the callable did not run (check `w`, `time`,
-   `err`).
+   Read in order: `K1-VT`, `K1-REACH*` (`c28`, `hit`), `K1-REACH-SUM`,
+   `K1-RELAY` (`arg10`, `ok`), `K1-PRE`, `K1-SJ-DONE`, `K1-SJ`,
+   `K1-LJ-PRE`/`-POST`, `K1-RESTORE`, `K1-RESULT`. The last `K1-SYNC-*` mark
+   names the trigger that killed the WebProcess. `REACH hit=0` for all
+   kinds means the fake client was not used; `RELAY ok=0` means the client
+   was reached but the callable did not run.
 2. Fill `src/firmware/offsets/14.42.js` with VT-anchored deltas (or RVAs
    once the base is confirmed) after cross-boot agreement.
 3. Get 14.42 WebKit gadget RVAs from a readable image or another code-pointer
