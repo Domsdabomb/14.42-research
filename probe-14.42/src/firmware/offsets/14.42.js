@@ -8,9 +8,9 @@
 // Keep calibrated:false until every field the native stage consumes is
 // measured and verified.
 //
-// Console measurements (one full walk, 2026-12-22, plus earlier walks with
-// the same deltas). All values are deltas from the Stage-2 vtable pointer VT.
-// They are candidates until the GOT/gadget run completes.
+// Console measurements (four runs, 2026-12-22; the object-graph deltas are
+// the same on all runs). All values are deltas from the Stage-2 vtable
+// pointer VT. They are candidates until the native chain is gate-verified.
 const MEASURED_FROM_VT = {
   wk_client_ap: 0xccde8,
   wk_client_ap_minus_fake_vtable: 0x288,
@@ -21,9 +21,13 @@ const MEASURED_FROM_VT = {
   // slot 2 is the wk_function_slot2 candidate. Not yet gate-verified.
   wk_function_ap_cand: -0x3e878,
   wk_function_slot2_cand: -0x29a9078,
-  // GOT scan found the 31-entry libkernel import cluster (span 0x478e0)
-  // at firstSlotDelta 0x1d2980. GOT base is not confirmed yet.
+  // GOT scan: 31-entry libkernel import cluster (span 0x478e0) at slots
+  // 0x1d2930..0x1d2a38. It sits around GOT+0x2950/0x2970 only if the GOT
+  // base delta from VT is 0x1d0000 (14.20 was 0x1cf000). Still a candidate.
+  got_base_cand: 0x1d0000,
   lk_cluster_first_slot: 0x1d2980,
+  lk_cluster_slot_min: 0x1d2930,
+  lk_cluster_slot_max: 0x1d2a38,
 };
 
 //#region 14.42

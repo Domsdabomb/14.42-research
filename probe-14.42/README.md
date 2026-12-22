@@ -1,14 +1,15 @@
 # PS5 14.42 fontRanges calibration probe
 
 Status: **measurement probe only. Not yet completed on a 14.42 console.**
-The 14.42 run completed Stage 1/2, the object-graph walk, and the 1 MiB GOT
-scan. It found the 31-entry libkernel import cluster. The text scan then
-crashed the WebProcess before the first chunk log: the old SLOT4 window
-started 0x400000 below slot4, which is below the mapped text start near RVA
-0x4000000. This revision starts SLOT4 at slot4, ends TAIL at delta
--0x6c1000, and logs full libkernel cluster slots, GOT base candidates, and
-setjmp/longjmp-like GOT pairs. No 14.42 calibration is committed yet. All
-placeholders stay `calibrated: false`.
+Four 14.42 runs completed Stage 1/2, the object-graph walk, and the 1 MiB
+GOT scan. The 31-entry libkernel import cluster is at VT-relative slots
+0x1d2930..0x1d2a38. That fits GOT+0x2930..0x2a38 (around the 14.20 errno
+and strerror slots) only with a GOT base delta of 0x1d0000, so 0x1d0000 is
+the working GOT base candidate. Text scanning is now disabled: WebKit
+`.text` is execute-only, so every text read with this primitive kills the
+WebProcess. This revision dumps the external pointers in GOT+0x0..0x6000
+and searches for 0x50-apart setjmp/longjmp pairs in that range. No 14.42
+calibration is committed yet. All placeholders stay `calibrated: false`.
 
 This bundle is the first step of the 14.42 port. It uses the same
 `CSSSegmentedFontFace::fontRanges()` UAF entry as the public 14.20 full chain
@@ -36,31 +37,23 @@ elfldr). Those stages still need 14.42 kernel offsets and gate checks.
    WebKit image, and logs clusters and entries. The 14.20 GOT is at
    `VT + 0x1cf000`. The next window at `VT + 0x200000` crashed the
    WebProcess on the first 14.42 walk, so it is not scanned. From the
-   bytes already read it also logs the full 31-entry libkernel cluster,
-   tests GOT base candidates `0x1ce000..0x1d2000` at the 14.20 slot offsets
-   (low slots, `0x2828` longjmp, `0x2950` errno, `0x2970` strerror, `0x3e38`
-   setjmp, `0x46f8` requirements marker, `0x4fd0` memcpy), and searches for
-   setjmp/longjmp pairs (value difference `0x50`, slot difference `0x1610`).
-   This costs no extra cycles.
-5. Scans two text windows in 1 MiB chunks for x86-64 gadget patterns:
-   `pop rax/rdi/rsi/rdx/rcx/r8/r9/rsp; ret`, `store rax`, `syscall; ret`,
-   stack pivot/capture candidates. Each hit is logged as a delta from VT
-   plus an 8-byte context hex string.
-   - `SLOT4`: `slot4 .. (slot4 + 0x400000)`, where `slot4` is the measured
-     `clientAP + 0x20` code pointer (the 14.20
-     `wk_client_font_property_changed` candidate). It covers the 14.20
-     pop/store gadgets (`slot4 + 0x1d72a .. slot4 + 0x292abc`) in 4
-     chunks. It must not go below slot4: 14.42 slot4 is RVA `0x4009c20`,
-     and the old `slot4 - 0x400000` start (`0x3c09c20`) is below the text
-     segment, which crashed the WebProcess.
-   - `TAIL`: `(VT - 0x740000) .. (VT - 0x6c1000)`, one chunk of `0x7f000`
-     bytes ending near the 14.20 text end. In 14.20 this holds `wk_capture`
-     at `-0x6c86f5` and `wk_pivot` at `-0x6c86d2`.
+   bytes already read it logs the full 31-entry libkernel cluster, the
+   qwords at GOT+0x60/0x70/0x80/0xa0/0xa80/0xc40 and the 14.20 slots
+   `0x2828`, `0x2950`, `0x2970`, `0x3e38`, `0x46f8`, `0x4fd0` for GOT base
+   delta `0x1d0000`, dumps all external pointers in GOT+0x0..0x6000, and
+   searches for value pairs 0x50 apart inside that GOT range. This costs no
+   extra cycles.
+5. **No text scan.** WebKit `.text` is mapped execute-only on PS5, so a
+   string-oracle read of code pages faults and kills the WebProcess. Runs 3
+   and 4 stopped at the first text chunk with no `MEASURE-TEXT-CHUNK`. The
+   probe now logs `MEASURE-TEXT-SKIP` and finishes at about 71 cycles.
+
+To find x86-64 gadget offsets for 14.42, use a readable 14.42 WebKit image
+or another code-pointer source. This probe cannot read code pages.
 
 The corrupted string has `m_length ~0x10FFFF`, so one P45 redirect can read
-at most about 1 MiB. The scans use 1 MiB chunks. The text scan yields
-between chunks so the WebProcess stays responsive. The budget check skips
-remaining chunks if the 256-cycle limit is close.
+at most about 1 MiB. The GOT scan uses one 1 MiB chunk. The budget check
+skips scans if the 256-cycle limit is close.
 
 No ELF-base scan is performed. Reading below the ELF base crashes the
 WebView, and guessing the 14.42 base RVA is not safe. Deltas from VT avoid
@@ -134,10 +127,11 @@ creates `certs/localhost.pem` on first start with `openssl`.
 | `MEASURE-RELATIONS` | Summary: `clientAP - fakeClientVt`, slot-4 delta, function-vtable delta. |
 | `MEASURE-GOT-WIN`, `MEASURE-GOT-CHUNK`, `MEASURE-GOT-CL-*`, `MEASURE-GOT-EXT-*` | GOT window summary, chunk progress, external pointer clusters, and entries `slotDelta@value`. |
 | `MEASURE-GOT-BEST`, `MEASURE-LK-CL-*` | Selected libkernel import cluster summary and all 31 entries `slotDelta@value`. |
-| `MEASURE-GOT-CAND-0x*` | Per GOT base candidate: qwords at the 14.20 slot offsets and `ljMinusSj`. |
-| `MEASURE-GOT-PAIR-STRICT-*`, `MEASURE-GOT-PAIR-*` | GOT entries with close values and nearby slots; strict pairs have `dv=0x50` and `ds=0x1610`. |
-| `MEASURE-TEXT-WIN`, `MEASURE-TEXT-CHUNK`, `MEASURE-TEXT-SKIP` | Text scan window bounds, chunk progress, and cycle-budget skips. |
-| `MEASURE-GADGET-COUNT-*`, `MEASURE-GADGET-*-<win>-*`, `MEASURE-GADGET-TOTAL-*` | Per-window gadget hits `delta:ctx` and final total counts. |
+| `MEASURE-GOT-Q-LOW`, `MEASURE-GOT-Q-MID`, `MEASURE-GOT-Q-HI` | Qwords at the 14.20 GOT slot offsets for base delta `0x1d0000`, split across three lines. |
+| `MEASURE-GOT-BASE` | GOT base delta candidate and the matching inferred VT/GOT RVAs. |
+| `MEASURE-GOT-DUMP-COUNT`, `MEASURE-GOT-DUMP-*` | External pointers in GOT+0x0..0x6000 as `gotOffset@value`. |
+| `MEASURE-GOT-PAIR50-*`, `MEASURE-GOT-PAIR-*` | GOT entries whose values are 0x50 apart (setjmp/longjmp candidates) or within 0x80. |
+| `MEASURE-TEXT-SKIP` | Text scan disabled because WebKit `.text` is execute-only. |
 | `MEASURE-DONE` / `VERDICT` | Final cycle count and result. |
 
 All deltas are relative to the `MEASURE-VT` pointer (`hit - VT`). Negative
@@ -175,8 +169,8 @@ the beacon output and to spot which layout regions moved.
 
 ## 14.42 measured deltas so far
 
-From the 2026-12-22 console run (one full walk plus the GOT scan). The
-object-graph deltas are the same on three boots. All are deltas from `VT`.
+From the 2026-12-22 console runs (full walk plus GOT scan). The
+object-graph deltas are the same on all four boots. All are deltas from `VT`.
 
 | Field | 14.42 delta from VT |
 |---|---|
@@ -188,35 +182,42 @@ object-graph deltas are the same on three boots. All are deltas from `VT`.
 | callable table candidate (`functionAP - 0x8180`) | `-0x3e878` |
 | callable table slot 0 | `-0x31971c8` (same as slot 4) |
 | callable table slot 2 candidate | `-0x29a9078` |
+| GOT base candidate | `+0x1d0000` |
+| libkernel cluster slots (31 entries) | `0x1d2930..0x1d2a38` |
 
 GOT scan: the 31-entry libkernel import cluster has span `0x478e0` (same as
-14.20), values `0x80242ec90..0x802476570`, and first slot delta `0x1d2980`.
-The GOT base and the setjmp/longjmp slots are not confirmed yet.
+14.20) and occupies VT-relative slots `0x1d2930..0x1d2a38` (first entry at
+`0x1d2980`). Its values change with ASLR per boot. With GOT base delta
+`0x1d0000`, the cluster sits at GOT+`0x2930..0x2a38`, around the 14.20 errno
+slot `0x2950` and strerror slot `0x2970`. 14.42 does not use the 14.20
+setjmp slot `0x3e38` (reads 0) or longjmp slot `0x2828` (reads a WebKit
+pointer), so the probe now searches the GOT range for the real pair.
 
 If `VT` has RVA `0x71a0de8` (14.20 value `0x71a08f0` plus `0x4f8`), then the
 module base `VT - 0x71a0de8` is page-aligned and the measured deltas give:
 `wk_client_ap 0x726dbd0`, fake vtable `0x726d948`, observer wrapper vtable
-`0x716a6f0`, slot 4 `0x4009c20`, and callable table candidate `0x7162570`.
-These RVAs are an inference, not yet verified.
+`0x716a6f0`, slot 4 `0x4009c20`, callable table candidate `0x7162570`, and
+GOT `0x7370de8`. These RVAs are an inference, not yet verified.
 
 ## Risks and limits
 
-- **Not completed on hardware.** The 14.42 run walked the object graph and
-  scanned the 1 MiB GOT window, then crashed at the first SLOT4 text chunk.
-  This revision fixes the SLOT4 and TAIL windows and has not run on the
-  console yet.
+- **Not completed on hardware.** The last 14.42 run walked the object graph
+  and scanned the 1 MiB GOT window, then died at the first text chunk. Text
+  scanning is now disabled; the rerun should end with `MEASURE_OK`. This
+  revision has not run on the console yet.
 - **FontRanges entry may be patched.** If 14.42 patched the
   `CSSSegmentedFontFace::fontRanges()` reentrancy bug, Stage 1 or Stage 2
   stops with `MEASURE-ABORT stage1-no-leak` or `stage2-no-OOB`. That is an
   answer, not a crash.
-- **Layout assumptions for the text scan.** `TAIL` starts at
-  `VT - 0x740000` and ends at `VT - 0x6c1000`. The 14.20 VT is `0x71a08f0`
-  from the image base; 14.42 is expected to be similar. `SLOT4` starts at
-  the measured slot-4 code pointer and goes forward 4 MiB, all inside the
-  mapped text region if the 14.42 layout is close to 14.20. If a window
-  lands in an unmapped page, the WebView can crash. Close the User's Guide
-  to recover; the console is not modified persistently. The scan logs
-  `MEASURE-TEXT-SKIP` if cycles run low.
+- **Text is execute-only.** WebKit `.text` cannot be read with this
+  primitive; any read crashes the WebProcess. Gadget RVAs (`wk_pop_*`,
+  `wk_store_rax_ret`, `wk_capture`, `wk_pivot`) cannot be measured by this
+  probe. The libkernel syscall gadget can still come from the lowest
+  libkernel import pointer plus 7, as in 14.20, once the cluster is
+  confirmed.
+- **GOT base is a candidate.** `0x1d0000` is inferred from the libkernel
+  cluster position. The GOT range dump and setjmp/longjmp pair search are
+  meant to confirm it.
 - **SVG/WebView process is one-shot.** After the run, close the User's Guide
   page to tear down the WebProcess. Repeated runs should reload the page.
 - **No kernel work.** This probe never touches the kernel. It gives userland
@@ -225,14 +226,18 @@ These RVAs are an inference, not yet verified.
 ## Next steps after the log
 
 1. Compare `MEASURE-VT` across boots to confirm the ASLR slide behavior.
-2. Review the rerun log for `MEASURE-TEXT-CHUNK`, `MEASURE-GADGET-*`, and
-   `MEASURE-DONE`, and for `MEASURE-LK-CL-*`, `MEASURE-GOT-CAND-*`, and
-   `MEASURE-GOT-PAIR-*`.
+2. Review the rerun log for `MEASURE_DONE`/`MEASURE_OK`, `MEASURE-TEXT-SKIP`,
+   `MEASURE-GOT-BASE`, `MEASURE-GOT-Q-*`, `MEASURE-GOT-DUMP-*`, and
+   `MEASURE-GOT-PAIR50-*`.
 3. Fill `src/firmware/offsets/14.42.js` with VT-anchored deltas (or
    convert to RVA once the base is confirmed) after cross-boot agreement.
 4. Confirm `MEASURE-RELATIONS` matches the expected `clientAP - fakeClientVt`
    relation and gate-check the `wk_function_ap` / `wk_function_slot2` pair.
-5. Identify `setjmp`/`longjmp`, `memcpy`, and the GOT base in the GOT data.
-6. Port the 14.20 native stage (`boot.fast.js`) to the VT-anchor convention
+5. Identify the setjmp/longjmp pair and other imports from `beacons.log`
+   (host.py prints only the first 300 chars of each beacon; the full line is
+   stored in `beacons.log`).
+6. Get 14.42 WebKit gadget RVAs from a readable 14.42 WebKit image or
+   another code-pointer source, because `.text` is execute-only.
+7. Port the 14.20 native stage (`boot.fast.js`) to the VT-anchor convention
    and then to 14.42 kernel offsets. That requires separate kernel
    measurement and is not part of this probe.
