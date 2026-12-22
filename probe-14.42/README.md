@@ -1,9 +1,10 @@
 # PS5 14.42 fontRanges calibration probe
 
 Status: **measurement probe only. Not yet completed on a 14.42 console.**
-The first 14.42 run stopped at Stage 1 because of a probe-side `fr_stage`
-init bug (`S0-ERR`); that bug and the scan chunking are fixed in this
-revision. No 14.42 WebKit or kernel offset is known yet. All placeholders
+The corrected 14.42 run completed Stage 1/2 and the object-graph walk, then
+stopped after GOT chunk 0 when the next 1 MiB window crashed the WebProcess.
+This revision limits the GOT scan to the working chunk and yields between
+text-scan chunks. No 14.42 calibration is committed yet. All placeholders
 stay `calibrated: false`.
 
 This bundle is the first step of the 14.42 port. It uses the same
@@ -24,11 +25,14 @@ elfldr). Those stages still need 14.42 kernel offsets and gate checks.
    graph without comparing any hardcoded 14.20 vtable RVA. It accepts the
    CSSFontFaceSet client whose observer HashTable header is valid.
 3. Reads the FontFace client vtable, CSSFontFaceSet client vtable, observer
-   wrapper function vtable, and their slots.
-4. Scans the VT-anchored GOT window (`VT + 0x100000 .. VT + 0x400000`, in
-   1 MiB chunks) for pointers into `0x800000000..0x900000000` outside the
+   wrapper function vtable, and their slots. It also dumps the candidate
+   callable function table 0x8180 below the observer wrapper vtable
+   (`MEASURE-FUNCTION-TABLE-CAND`).
+4. Scans the VT-anchored GOT window (`VT + 0x100000 .. VT + 0x200000`, one
+   1 MiB chunk) for pointers into `0x800000000..0x900000000` outside the
    WebKit image, and logs clusters and entries. The 14.20 GOT is at
-   `VT + 0x1cf000`.
+   `VT + 0x1cf000`. The next window at `VT + 0x200000` crashed the
+   WebProcess on the first 14.42 walk, so it is not scanned.
 5. Scans two text windows in 1 MiB chunks for x86-64 gadget patterns:
    `pop rax/rdi/rsi/rdx/rcx/r8/r9/rsp; ret`, `store rax`, `syscall; ret`,
    stack pivot/capture candidates. Each hit is logged as a delta from VT
@@ -38,12 +42,13 @@ elfldr). Those stages still need 14.42 kernel offsets and gate checks.
      `wk_client_font_property_changed` candidate). In 14.20 this window
      holds the pop/store gadgets and sits at delta `-0x357f1a0 ..
      -0x217f1a0`.
-   - `TAIL`: `(VT - 0xc00000) .. (VT - 0x400000)`, the end of text and the
-     start of data near VT. In 14.20 this holds `wk_capture` at
-     `-0x6c86f5` and `wk_pivot` at `-0x6c86d2`.
+   - `TAIL`: `(VT - 0x740000) .. (VT - 0x640000)`, the end of text near VT.
+     In 14.20 this holds `wk_capture` at `-0x6c86f5` and `wk_pivot` at
+     `-0x6c86d2`.
 
 The corrupted string has `m_length ~0x10FFFF`, so one P45 redirect can read
-at most about 1 MiB. The scans use 1 MiB chunks. The budget check skips
+at most about 1 MiB. The scans use 1 MiB chunks. The text scan yields
+between chunks so the WebProcess stays responsive. The budget check skips
 remaining chunks if the 256-cycle limit is close.
 
 No ELF-base scan is performed. Reading below the ELF base crashes the
@@ -114,10 +119,11 @@ creates `certs/localhost.pem` on first start with `openssl`.
 | `MEASURE-CLIENT-VTABLE` | 8 slots of `clientAP` vtable as deltas from VT; slot 4 is the `wk_client_font_property_changed` candidate. |
 | `MEASURE-FAKE-CLIENT-VTABLE` | 8 slots of the CSSFontFaceSet vtable as deltas from VT. |
 | `MEASURE-FUNCTION-VTABLE` | 6 slots of the observer wrapper vtable as deltas from VT. |
+| `MEASURE-FUNCTION-TABLE-CAND` | Non-zero qwords around the candidate callable table (`functionAP - 0x8180`), as deltas from VT. |
 | `MEASURE-RELATIONS` | Summary: `clientAP - fakeClientVt`, slot-4 delta, function-vtable delta. |
 | `MEASURE-GOT-WIN`, `MEASURE-GOT-CHUNK`, `MEASURE-GOT-CL-*`, `MEASURE-GOT-EXT-*` | GOT window summary, chunk progress, external pointer clusters, and entries `slotDelta@value`. |
 | `MEASURE-TEXT-WIN`, `MEASURE-TEXT-CHUNK`, `MEASURE-TEXT-SKIP` | Text scan window bounds, chunk progress, and cycle-budget skips. |
-| `MEASURE-GADGET-COUNT-*`, `MEASURE-GADGET-*-*` | Pattern hit counts and hits `delta:ctx`. |
+| `MEASURE-GADGET-COUNT-*`, `MEASURE-GADGET-*-<win>-*`, `MEASURE-GADGET-TOTAL-*` | Per-window gadget hits `delta:ctx` and final total counts. |
 | `MEASURE-DONE` / `VERDICT` | Final cycle count and result. |
 
 All deltas are relative to the `MEASURE-VT` pointer (`hit - VT`). Negative
@@ -155,15 +161,15 @@ the beacon output and to spot which layout regions moved.
 
 ## Risks and limits
 
-- **Not completed on hardware.** The first 14.42 run reached `MEASURE-ENV`
-  and stopped at Stage 1 with `S0-ERR` (probe bug, fixed). Every later path
-  still needs a real 14.42 console run.
+- **Not completed on hardware.** The corrected 14.42 run walked the object
+  graph, then crashed after GOT chunk 0. This revision limits that window
+  and has not run on the console yet.
 - **FontRanges entry may be patched.** If 14.42 patched the
   `CSSSegmentedFontFace::fontRanges()` reentrancy bug, Stage 1 or Stage 2
   stops with `MEASURE-ABORT stage1-no-leak` or `stage2-no-OOB`. That is an
   answer, not a crash.
 - **Layout assumptions for the text scan.** `TAIL` starts at
-  `VT - 0xc00000`. The 14.20 VT is `0x71a08f0` from the image base; 14.42 is
+  `VT - 0x740000`. The 14.20 VT is `0x71a08f0` from the image base; 14.42 is
   expected to be similar. `SLOT4` starts `0x400000` below the measured
   slot-4 code pointer. If either start lands in an unmapped page, the
   WebView can crash. Close the User's Guide to recover; the console is not
