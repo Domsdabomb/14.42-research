@@ -17,21 +17,29 @@ const MEASURED_FROM_VT = {
   wk_fake_client_vtable: 0xccb60,
   wk_client_font_property_changed: -0x31971c8, // vtable slot 4 / wk_ret
   observer_wrapper_vtable: -0x366f8,
-  // Candidate callable table at functionAP-0x8180. Run 8/9/10 slots (deltas):
-  // 0x0 -0x31971c8, 0x8 -0x30dbdf8, 0x10 -0x29a9078, repeated at
-  // 0x40/0x48/0x50. fr_function_ap slots 0/1 match (same shape). Not yet
-  // gate-verified: probe v10 no longer assumes that slot 2 is the two-field
-  // call thunk.
+  // Candidate callable table at functionAP-0x8180 (elnino 14.20:
+  // wk_function_ap = observer wrapper vtable - 0x8180). Run 8/9/10 slots
+  // (deltas): 0x0 -0x31971c8 (empty stub = wk_client_ap slot 4 / wk_ret),
+  // 0x8 -0x30dbdf8, 0x10 -0x29a9078 (call thunk), repeated at 0x40/0x48/0x50.
+  // Slot2 - slot0 = 0x7df8b0 (14.20 0x7df6b0). elnino's K1 wrapper layout:
+  // W+0 = table, W+8 = argument, W+0x10 = function; slot2 calls
+  // [W+0x10]([W+8]). Probe v10 step 1b gates on these slots before use.
   // Setjmp/longjmp candidate D (libc+0x5de20 at GOT+0x2a68, libc+0x5de70
-  // at GOT+0x2a40) is tested; run 7 gave no jmp_buf (MEASURE-K1-SJ ok=0),
-  // run 8 gave MEASURE-K1-DIAG time=0 (abort K1_DIAG_NO_CALL), run 9 (v8)
-  // stopped after MEASURE-K1-DIAG-GOT (time=0x8002f4cb0, cycles=118) and
-  // run 10 (v9) stopped after K1-SYNC-REACH kind=sa|cycles=121; both used a
-  // stage copy of the client vtable. Probe v10 uses the real fake client
-  // vtable and no libc call before the setjmp step: step 1 relay (call slot2
-  // = client ref, W+0x10 0x21 -> 0x22), step 2 setjmp (FreeBSD jmp_buf at
-  // W), step 3 longjmp (same trigger kind and JS helper as step 2), then
-  // fallback stage-vtable probes 4A..4E only if step 1 misses. The pack
+  // at GOT+0x2a40): elnino 14.20 has setjmp slot 0x3e38 = 0x30 past its
+  // import cluster tail 0x3e08; 14.42 has setjmp at 0x2a68 = 0x30 past the
+  // cluster tail 0x2a38, longjmp at 0x2a40, and libc RVAs memcpy 0x5ad80,
+  // time 0x64cb0, strerror 0x7b5a0 match elnino's 14.20 libc (candidate E
+  // hi = strerror+0x50). Still not confirmed. Run 7 gave no jmp_buf
+  // (MEASURE-K1-SJ ok=0), run 8 gave MEASURE-K1-DIAG time=0 (abort
+  // K1_DIAG_NO_CALL), run 9 (v8) stopped after MEASURE-K1-DIAG-GOT (cycles=118)
+  // and run 10 (v9) stopped after K1-SYNC-REACH kind=sa|cycles=121; both used
+  // a stage copy of the client vtable. Probe v10 uses the real fake client
+  // vtable and no libc call before step 2: step 1 relay (stage fake vtable,
+  // call slot2 = client ref, W+0x10 0x21 -> 0x22), step 1b callable table
+  // gate + client ref call (W+8 arg, W+0x10 fn; arg+0x10 0x21 -> 0x22), step
+  // 2 setjmp (jmp_buf at stage g+0x800, separate from W), step 3 longjmp
+  // (same trigger kind, same k1_do_fire call site and jmp_buf as step 2),
+  // then fallback stage-vtable probes 4A..4E only if step 1 misses. The pack
   // keeps W64(0xb0, callable - 1) (the WeakPtr ref in forEach adds 1).
   wk_function_ap_cand: -0x3e878,
   wk_function_slot2_cand: -0x29a9078,
