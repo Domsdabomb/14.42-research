@@ -50,10 +50,12 @@ function fr_sync_write_pair(addr, from, to, label) {
   fr_sync_cycle({ from: from, to: to, targetLo: p.lo, targetHi: p.hi, label: label });
 }
 
+// FreeBSD jmp_buf check: +0 rip (return address in the module or a library),
+// +0x10 rsp, +0x40 x87 control word, +0x44 mxcsr.
 function k1_sj_ok(rip, rsp, cw, mx) {
-  if (!fr_is_lib_ptr(rip) || rsp === 0) return false;
-  if (cw !== 0x037f && (cw & 0xffc0) !== 0x0340) return false;
-  return mx !== 0;
+  if (rsp === 0 || mx === 0) return false;
+  if (!fr_is_module_like(rip) && !fr_is_lib_ptr(rip)) return false;
+  return cw === 0x037f || (cw & 0xffc0) === 0x0340;
 }
 
 // 14.20 pack_callback_graph_stage bytes; fake vtable = fr_fake_client_vt,
