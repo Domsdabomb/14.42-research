@@ -7,7 +7,9 @@ MEASURE_OK cycles=71` (run 6: 331 beacons). Run 6 repeated the run 5 facts
 on a new boot (VT `0x83a2ccde8`). Probe v7 (`k1-fixture-v7.js`,
 `k1-locate-v7.js`, `k1-test-v7.js`) ports the 14.20 K1 trigger (stage
 buffer, `locate_stage`, fake graph at CF+`0x58`, callable object) and tests
-one libc-band setjmp/longjmp pair (candidate D). Not run on the console yet.
+one libc-band setjmp/longjmp pair (candidate D). Run 7 reached the K1 test:
+candidate D gave no jmp_buf (`MEASURE-K1-SJ ok=0`); CF+0x58 restored ok. A
+`time` self-test was added after that run, not yet run.
 
 Facts from runs 5 and 6:
 
@@ -35,11 +37,10 @@ It overrides `fr_sync_cycle` (captures the cycle-5 target FontFace) and
 committed yet. All placeholders stay `calibrated: false`.
 
 This bundle uses the same `CSSSegmentedFontFace::fontRanges()` UAF entry as
-the public 14.20 full chain (upstream PR #415, `payloads/14.20-full`), but
-stops after the values needed to calibrate a 14.42 offsets table and one
-behavioral setjmp/longjmp test. It does **not** run the 14.20 native chain
-(ROP/SROP, GPU fd reclaim, ucred, sandbox escape, jitshm, elfldr). Those
-stages still need 14.42 kernel offsets and gate checks.
+PR #415 (`payloads/14.20-full`), but stops after calibration values and one
+setjmp/longjmp test. It does **not** run the 14.20 native chain (ROP/SROP,
+GPU fd reclaim, ucred, sandbox, jitshm, elfldr); those need 14.42 kernel
+offsets and gate checks.
 
 ## What the probe does
 
@@ -71,7 +72,9 @@ stages still need 14.42 kernel offsets and gate checks.
    `font_sets[1]`, locates the stage backing through CF+`0x58`, writes the
    14.20 fake callback graph at CF+`0x58` (with counts restored), and calls
    the candidate through the callable object (`apTable` = `functionAP-0x8180`,
-   slot 2 thunk). `MEASURE-K1-SJ` shows the captured jmp_buf; the same trigger
+   slot 2 thunk). First a self-test calls libc `time` (GOT+`0x2018`) with
+   `buf`; a non-zero qword at `buf` proves the callable ran with `rdi = buf`.
+   `MEASURE-K1-SJ` shows the captured jmp_buf; the same trigger
    is then repacked with the longjmp candidate and run again
    (`MEASURE-K1-LJ-PRE` / `MEASURE-K1-LJ-POST`). CF+`0x58` is restored after.
 
@@ -79,9 +82,8 @@ The corrupted string has `m_length ~0x10FFFF`: one P45 redirect reads at
 most about 1 MiB. The 256-cycle limit covers the scans and the K1 test
 (about 71 cycles before K1).
 
-No ELF-base scan is performed. Reading below the ELF base crashes the
-WebView, and guessing the 14.42 base RVA is not safe. Deltas from VT avoid
-both problems.
+No ELF-base scan is done: reads below the base crash the WebView, and the
+14.42 base RVA is a guess. Deltas from VT avoid both.
 
 ## Files
 
@@ -110,9 +112,7 @@ walk, GOT scan, K1 port, and candidate test are new for 14.42.
 
 - Retail PS5 on **firmware 14.42 only** (the page refuses other versions).
 - PC on the same LAN with Python 3, `openssl`, and root/sudo for UDP 53 and
-  TCP 443.
-- DNS settings on the PS5 pointing at the PC (see below).
-- No PSN account, game, or external server is needed.
+  TCP 443; PS5 DNS points at the PC. No PSN account or server is needed.
 
 ## Quick start
 
@@ -135,8 +135,7 @@ On the PS5:
 The host prints every beacon and appends JSON lines to
 `probe-14.42/beacons.log`. Send `beacons.log` back for calibration.
 
-The TLS certificate prompt requires a fresh certificate per host; `host.py`
-creates `certs/localhost.pem` on first start with `openssl`.
+`host.py` creates `certs/localhost.pem` with `openssl` on first start.
 
 ## Beacons to review
 
@@ -167,6 +166,7 @@ creates `certs/localhost.pem` on first start with `openssl`.
 | `MEASURE-K1-GOT` | Candidate D slots read fresh: setjmp `0x2a68`, longjmp `0x2a40`, delta, lib flag. |
 | `MEASURE-K1-LOCATE` | Stage backing located through CF+`0x58`: table/set/face/backing, nonce check. |
 | `MEASURE-K1-WIRE`, `MEASURE-K1-RESTORE` | Fake graph written at CF+`0x58` (counts restored) and read back; final restore check. |
+| `MEASURE-K1-DIAG-GOT`, `MEASURE-K1-DIAG` | `time` self-test: slot `0x2018` value, then qword at `buf` after the trigger (`time` written = callable ran with `rdi = buf`). |
 | `MEASURE-K1-PRE` | Before the setjmp trigger: candidate, buffer, callable, apTable, slot2 delta. |
 | `MEASURE-K1-SJ` | Captured jmp_buf: rip, rsp, rbx, rbp, x87 cw, mxcsr, slot2, `rip-slot2`, `ok`. |
 | `MEASURE-K1-LJ-PRE`, `MEASURE-K1-LJ-POST` | Before the longjmp trigger, and after the setter returns to JS. |
@@ -191,20 +191,15 @@ values):
 | offset table `wk_function_ap` | `0x7162570` | `-0x3e380` |
 | `wk_function_slot2` | `0x4800e00` | `-0x299faf0` |
 | `GOT_OFFSET` | `0x736f8f0` | `0x1cf000` |
-| `wk_capture` | `0x6ad81fb` | `-0x6c86f5` |
-| `wk_pivot` | `0x6ad821e` | `-0x6c86d2` |
-| `wk_pop_rax_ret` | `0x405c71e` | `-0x31441d2` |
-| `wk_pop_rdi_ret` | `0x40488b2` | `-0x315803e` |
-| `wk_pop_rsi_ret` | `0x403ee7a` | `-0x3161a76` |
-| `wk_pop_rdx_ret` | `0x42b420c` | `-0x2eec6e4` |
-| `wk_pop_rcx_ret` | `0x40a0537` | `-0x31003b9` |
-| `wk_pop_r8_ret` | `0x40ace1c` | `-0x30f3ad4` |
-| `wk_pop_r9_ret` | `0x40a0536` | `-0x31003ba` |
-| `wk_store_rax_ret` | `0x40585af` | `-0x3148341` |
-| `wk_pop_rsp_ret` | `0x40c1488` | `-0x30df468` |
 
-The probe does not assume these match 14.42. Use them to compare against the
-beacon output and to spot which layout regions moved.
+14.20 gadget deltas from VT: `wk_capture -0x6c86f5`, `wk_pivot -0x6c86d2`,
+`wk_pop_rax_ret -0x31441d2`, `wk_pop_rdi_ret -0x315803e`,
+`wk_pop_rsi_ret -0x3161a76`, `wk_pop_rdx_ret -0x2eec6e4`,
+`wk_pop_rcx_ret -0x31003b9`, `wk_pop_r8_ret -0x30f3ad4`,
+`wk_pop_r9_ret -0x31003ba`, `wk_store_rax_ret -0x3148341`,
+`wk_pop_rsp_ret -0x30df468`.
+
+The probe does not assume these match 14.42.
 
 ## 14.42 measured deltas so far
 
@@ -230,9 +225,9 @@ slot `0x2950` and strerror slot `0x2970`. 14.42 does not use the 14.20
 setjmp slot `0x3e38` (reads 0) or longjmp slot `0x2828` (holds a pointer in
 another band, not libc), so the probe searches the GOT for the real pair.
 
-If `VT` RVA is `0x71a0de8`, the inferred RVAs are `wk_client_ap 0x726dbd0`,
-fake vtable `0x726d948`, wrapper vtable `0x716a6f0`, slot 4 `0x4009c20`,
-callable table `0x7162570`, GOT `0x7370de8`. Not verified.
+Hypothesis: VT RVA `0x71a0de8` gives `wk_client_ap 0x726dbd0`, fake vtable
+`0x726d948`, wrapper vtable `0x716a6f0`, slot 4 `0x4009c20`, callable table
+`0x7162570`, GOT `0x7370de8`. Not verified.
 
 ## Run 5 and run 6 GOT facts (14.42)
 
@@ -285,17 +280,16 @@ Notes:
   `0xb0020` / longjmp `0xb0070`, and 14.20 GOT slots `0x3e38` / `0x2828`
   (verified by behavior). The 14.42 `libc.prx` offsets are not known. The
   14.42 GOT table has 1058 real entries and ends at `0x3c20`.
-- The 14.00 / 14.23 JSC low12 hint (`0x530` / `0xf20`) matches no libc-band
-  value in either run. Those slots resolve to two different modules, so that
-  hint is not a pair and is not used.
+- The 14.00/14.23 JSC low12 hint (`0x530`/`0xf20`) matches no libc-band
+  value; not used.
 - `0x2828` holds a value in another band with no `0x50` partner slot, so the
   14.20 longjmp slot is gone.
 
 ## Risks and limits
 
-- **Runs 5 and 6 passed** with `MEASURE_OK cycles=71`. Probe v7 is not run
-  yet; the K1 test adds reads and P45 writes and must fit in the 256-cycle
-  limit.
+- **Runs 5 and 6 passed** with `MEASURE_OK cycles=71`. Run 7 ran probe v7
+  to the K1 test and restored CF+0x58 (`cycles=131`); the new `time`
+  self-test is not run yet.
 - **FontRanges entry may be patched.** If 14.42 patched the reentrancy bug,
   Stage 1/2 stops with `MEASURE-ABORT stage1-no-leak` or `stage2-no-OOB`.
 - **Text is execute-only.** WebKit `.text` cannot be read with this primitive;
@@ -312,7 +306,9 @@ Notes:
   cw `0x037f`, mxcsr nonzero), then `longjmp` on the same buffer must return
   to JS (`MEASURE-K1-LJ-POST`). A wrong candidate can kill the WebProcess;
   the last `MEASURE-K1-*` beacon names the step that ran. To test another
-  pair, change `K1_CANDIDATE_INDEX` in `src/measure/k1-fixture-v7.js`.
+  pair, change `K1_CANDIDATE_INDEX` in `src/measure/k1-fixture-v7.js`. Run 7
+  tested D: no jmp_buf (`ok=0`), so the new `MEASURE-K1-DIAG` self-test runs
+  first to show if the trigger/callable works at all.
 - **SVG/WebView process is one-shot.** After the run, close the User's Guide
   page to tear down the WebProcess. Reload the page for repeated runs.
 - **No kernel work.** This probe never touches the kernel. It gives userland
@@ -320,9 +316,10 @@ Notes:
 
 ## Next steps after the log
 
-1. Run probe v7 and send `beacons.log`. `MEASURE-K1-*` shows if candidate D
-   works. If `MEASURE-K1-SJ` is zero or the log stops at `MEASURE-K1-PRE`,
-   change `K1_CANDIDATE_INDEX` in `src/measure/k1-fixture-v7.js`.
+1. Run probe v7 and send `beacons.log`. Check `MEASURE-K1-DIAG`: `time` zero
+   means the trigger/callable did not run; `time` non-zero means the
+   callable works, so a failed `MEASURE-K1-SJ` is the candidate. Change
+   `K1_CANDIDATE_INDEX` in `src/measure/k1-fixture-v7.js` for another pair.
 2. Fill `src/firmware/offsets/14.42.js` with VT-anchored deltas (or RVAs
    once the base is confirmed) after cross-boot agreement.
 3. Confirm `MEASURE-RELATIONS` and gate-check the `wk_function_ap` /
