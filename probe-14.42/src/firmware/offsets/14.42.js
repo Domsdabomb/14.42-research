@@ -1,12 +1,30 @@
 // PS5 firmware 14.42 offsets.
 //
-// PLACEHOLDER. NOT MEASURED ON 14.42. calibrated:false.
+// PLACEHOLDER. NOT CALIBRATED ON 14.42. calibrated:false.
 //
 // No 14.42 WebKit/kernel offset is public. The probe in
 // src/measure/fontseg-1442.js derives candidate values at runtime and
 // beacons them; fill this table only after reviewing a console log.
 // Keep calibrated:false until every field the native stage consumes is
 // measured and verified.
+//
+// Console measurements (one full walk, 2026-12-22, plus earlier walks with
+// the same deltas). All values are deltas from the Stage-2 vtable pointer VT.
+// They are candidates until the GOT/gadget run completes.
+const MEASURED_FROM_VT = {
+  wk_client_ap: 0xccde8,
+  wk_client_ap_minus_fake_vtable: 0x288,
+  wk_fake_client_vtable: 0xccb60,
+  wk_client_font_property_changed: -0x31971c8, // vtable slot 4 / wk_ret
+  observer_wrapper_vtable: -0x366f8,
+  // Candidate callable table at functionAP-0x8180. Slot 0 equals slot 4,
+  // slot 2 is the wk_function_slot2 candidate. Not yet gate-verified.
+  wk_function_ap_cand: -0x3e878,
+  wk_function_slot2_cand: -0x29a9078,
+  // GOT scan found the 31-entry libkernel import cluster (span 0x478e0)
+  // at firstSlotDelta 0x1d2980. GOT base is not confirmed yet.
+  lk_cluster_first_slot: 0x1d2980,
+};
 
 //#region 14.42
 const OFFSETS = {
