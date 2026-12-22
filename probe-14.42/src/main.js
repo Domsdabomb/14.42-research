@@ -90,6 +90,7 @@ async function main() {
   logger.info('geometry: 14.42 placeholders (calibrated:false); fontRanges probe does not use them');
 
   await load_script('src/measure/fontseg-1442.js');
+  await load_script('src/measure/got-scan-v6.js');
   await fontseg_measure_main();
 }
 //#endregion
