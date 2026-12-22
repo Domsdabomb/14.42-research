@@ -1,8 +1,10 @@
 # PS5 14.42 fontRanges calibration probe
 
-Status: **measurement probe only. Not run on a 14.42 console yet.**
-No 14.42 WebKit or kernel offset is known. All placeholders stay
-`calibrated: false`.
+Status: **measurement probe only. Not yet completed on a 14.42 console.**
+The first 14.42 run stopped at Stage 1 because of a probe-side `fr_stage`
+init bug (`S0-ERR`); that bug and the scan chunking are fixed in this
+revision. No 14.42 WebKit or kernel offset is known yet. All placeholders
+stay `calibrated: false`.
 
 This bundle is the first step of the 14.42 port. It uses the same
 `CSSSegmentedFontFace::fontRanges()` UAF entry as the public 14.20 full chain
@@ -23,13 +25,26 @@ elfldr). Those stages still need 14.42 kernel offsets and gate checks.
    CSSFontFaceSet client whose observer HashTable header is valid.
 3. Reads the FontFace client vtable, CSSFontFaceSet client vtable, observer
    wrapper function vtable, and their slots.
-4. Scans the VT-anchored GOT window (`VT + 0x100000 .. VT + 0x400000`) for
-   pointers into `0x800000000..0x900000000` outside the WebKit image, and
-   logs clusters and entries. The 14.20 GOT is at `VT + 0x1cf000`.
-5. Scans `VT - 0x7000000 .. VT - 0x100000` (111 MiB, 8 MiB chunks) for
-   x86-64 gadget patterns: `pop rax/rdi/rsi/rdx/rcx/r8/r9/rsp; ret`,
-   `store rax`, `syscall; ret`, stack pivot/capture candidates. Each hit is
-   logged as a delta from VT plus an 8-byte context hex string.
+4. Scans the VT-anchored GOT window (`VT + 0x100000 .. VT + 0x400000`, in
+   1 MiB chunks) for pointers into `0x800000000..0x900000000` outside the
+   WebKit image, and logs clusters and entries. The 14.20 GOT is at
+   `VT + 0x1cf000`.
+5. Scans two text windows in 1 MiB chunks for x86-64 gadget patterns:
+   `pop rax/rdi/rsi/rdx/rcx/r8/r9/rsp; ret`, `store rax`, `syscall; ret`,
+   stack pivot/capture candidates. Each hit is logged as a delta from VT
+   plus an 8-byte context hex string.
+   - `SLOT4`: `(slot4 - 0x400000) .. (slot4 + 0x1000000)`, where `slot4`
+     is the measured `clientAP + 0x20` code pointer (the 14.20
+     `wk_client_font_property_changed` candidate). In 14.20 this window
+     holds the pop/store gadgets and sits at delta `-0x357f1a0 ..
+     -0x217f1a0`.
+   - `TAIL`: `(VT - 0xc00000) .. (VT - 0x400000)`, the end of text and the
+     start of data near VT. In 14.20 this holds `wk_capture` at
+     `-0x6c86f5` and `wk_pivot` at `-0x6c86d2`.
+
+The corrupted string has `m_length ~0x10FFFF`, so one P45 redirect can read
+at most about 1 MiB. The scans use 1 MiB chunks. The budget check skips
+remaining chunks if the 256-cycle limit is close.
 
 No ELF-base scan is performed. Reading below the ELF base crashes the
 WebView, and guessing the 14.42 base RVA is not safe. Deltas from VT avoid
@@ -100,7 +115,8 @@ creates `certs/localhost.pem` on first start with `openssl`.
 | `MEASURE-FAKE-CLIENT-VTABLE` | 8 slots of the CSSFontFaceSet vtable as deltas from VT. |
 | `MEASURE-FUNCTION-VTABLE` | 6 slots of the observer wrapper vtable as deltas from VT. |
 | `MEASURE-RELATIONS` | Summary: `clientAP - fakeClientVt`, slot-4 delta, function-vtable delta. |
-| `MEASURE-GOT-WIN`, `MEASURE-GOT-CL-*`, `MEASURE-GOT-EXT-*` | GOT window summary, external pointer clusters, and entries `slotDelta@value`. |
+| `MEASURE-GOT-WIN`, `MEASURE-GOT-CHUNK`, `MEASURE-GOT-CL-*`, `MEASURE-GOT-EXT-*` | GOT window summary, chunk progress, external pointer clusters, and entries `slotDelta@value`. |
+| `MEASURE-TEXT-WIN`, `MEASURE-TEXT-CHUNK`, `MEASURE-TEXT-SKIP` | Text scan window bounds, chunk progress, and cycle-budget skips. |
 | `MEASURE-GADGET-COUNT-*`, `MEASURE-GADGET-*-*` | Pattern hit counts and hits `delta:ctx`. |
 | `MEASURE-DONE` / `VERDICT` | Final cycle count and result. |
 
@@ -139,18 +155,20 @@ the beacon output and to spot which layout regions moved.
 
 ## Risks and limits
 
-- **Not tested on hardware.** Every path after `src/main.js` loads needs a
-  real 14.42 console run.
+- **Not completed on hardware.** The first 14.42 run reached `MEASURE-ENV`
+  and stopped at Stage 1 with `S0-ERR` (probe bug, fixed). Every later path
+  still needs a real 14.42 console run.
 - **FontRanges entry may be patched.** If 14.42 patched the
   `CSSSegmentedFontFace::fontRanges()` reentrancy bug, Stage 1 or Stage 2
   stops with `MEASURE-ABORT stage1-no-leak` or `stage2-no-OOB`. That is an
   answer, not a crash.
-- **Layout assumption for the text scan.** The scan starts at
-  `VT - 0x7000000`. On 14.20, VT is `0x71a08f0` from the image base; on
-  14.42 VT is expected to be at least that far. If VT moved lower than
-  `0x7000000`, the first chunk could read an unmapped page and crash the
-  WebView. Close the User's Guide to recover; the console is not modified
-  persistently.
+- **Layout assumptions for the text scan.** `TAIL` starts at
+  `VT - 0xc00000`. The 14.20 VT is `0x71a08f0` from the image base; 14.42 is
+  expected to be similar. `SLOT4` starts `0x400000` below the measured
+  slot-4 code pointer. If either start lands in an unmapped page, the
+  WebView can crash. Close the User's Guide to recover; the console is not
+  modified persistently. The scan logs `MEASURE-TEXT-SKIP` if cycles run
+  low.
 - **SVG/WebView process is one-shot.** After the run, close the User's Guide
   page to tear down the WebProcess. Repeated runs should reload the page.
 - **No kernel work.** This probe never touches the kernel. It gives userland
