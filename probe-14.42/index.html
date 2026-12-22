@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <title>PS5 14.42 fontRanges Calibration Probe</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+      }
+
+      #verdict {
+        flex: 0 0 auto;
+        padding: 8px 12px;
+        font: 700 14px 'Lucida Console', 'Courier New', monospace;
+        background: #fff4d6;
+        color: #5a4300;
+        border-bottom: 2px solid #d7b34a;
+        white-space: pre-wrap;
+      }
+
+      #console {
+        flex: 1 1 auto;
+        margin: 0;
+        padding: 16px;
+        font-size: 12px;
+        overflow: auto;
+        box-sizing: border-box;
+        font-family: 'Lucida Console', 'Courier New', 'Menlo', monospace;
+        background-color: #131416;
+        color: #c1c2c5;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="verdict">RUNNING - PS5 14.42 fontRanges calibration probe</div>
+    <pre id="console"></pre>
+    <script>
+      (function () {
+        const script = document.createElement('script');
+        script.src = 'src/main.js?v=' + Date.now();
+        script.async = false;
+        document.body.appendChild(script);
+      })();
+    </script>
+  </body>
+</html>
