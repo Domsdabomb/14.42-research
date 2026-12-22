@@ -1,34 +1,38 @@
 # PS5 14.42 fontRanges calibration probe
 
 Status: **measurement probe only. Not calibrated yet (`calibrated: false`).**
-Five 14.42 console runs completed Stage 1/2 and the object-graph walk. Run 5
-also completed the 1 MiB GOT scan and ended with `VERDICT MEASURE_OK
-cycles=71`. Run 5 facts:
+Six 14.42 console runs completed Stage 1/2 and the object-graph walk. Run 5
+and run 6 (probe v6) completed the 1 MiB GOT scan and ended with `VERDICT
+MEASURE_OK cycles=71` (run 6: 331 beacons). Run 6 repeated the run 5
+object-graph deltas and GOT bands on a new boot (VT `0x83a2ccde8`). Facts:
 
 - The 31-entry libkernel import cluster is at VT-relative slots
   `0x1d2930..0x1d2a38`, which fits GOT+`0x2930..0x2a38` (around the 14.20
   errno/strerror slots) with GOT base delta `0x1d0000` (14.20: `0x1cf000`).
-- The external table has 996 dump entries in GOT+`0x0..0x6000`; the last one
-  is at GOT+`0x3c20`. 144 entries are `0x8000000xx` noise values at VT
-  slots `0x1f2388..0x1f3858`, outside the dump window. 4 real external
-  entries are also outside the dump window and were never logged.
-- The 14.42 system libc band is identified (strong): values start at
-  `0x800808490` (base `0x800808000`). It has two sub-clusters: 160 entries
-  at `0x800808490..0x800892b50` and 56 entries at `0x8008d9370..0x800927e80`.
-  Three values match the 14.00-14.23 system libc layout exactly:
-  `0x800808490` = libc+`0x490` (lowest import) at GOT+`0x19b8`,
-  `0x800862d80` = libc+`0x5ad80` (memcpy) at GOT+`0x3bf0`, and
-  `0x80086ccb0` = libc+`0x64cb0` (time) at GOT+`0x2018`.
+- The external import table ends at GOT+`0x3c20`. GOT+`0x0..0x6000` holds
+  996 (run 5) and 1054 (run 6) external entries. 144 entries are
+  `0x8000000xx` noise values at VT slots `0x1f2388..0x1f3858`, outside the
+  dump window. 4 real external entries are also outside the dump window;
+  run 6 logged them at GOT+`0x1b268`, `0x272a8`, `0x272d0`, `0x27390`.
+- The 14.42 libc band is identified (strong): base `0x800808000` in run 5
+  and `0x80e888000` in run 6. It has two value clusters: 160 entries and 56
+  entries. Three values match the documented 14.00-14.23 libc RVAs:
+  libc+`0x490` (lowest import) at GOT+`0x19b8`, libc+`0x5ad80` (memcpy) at
+  GOT+`0x3bf0`, and libc+`0x64cb0` (time) at GOT+`0x2018`. The band size
+  and RVAs fit `libSceLibcInternal` (14.00 memcpy `0x5ad80`), not the
+  14.10 `libc.prx`.
 - 10 libc-band value pairs are `0x50` apart (setjmp/longjmp candidates, A-J
-  in the table below). None is confirmed yet.
-- 14.20 slots that moved or read zero in 14.42: `0x2828` (longjmp) holds
-  `0x82e653d90`, a pointer in the `0x82e64..` band (not libc); `0x3e38`
-  (setjmp), `0x46f8` (Requirements) and `0x4fd0` (memcpy) read 0; `0x3428`
-  (mprotect) is not a libkernel pointer.
+  in the table below). Run 6 repeated all 10 with the same RVAs. None is
+  confirmed yet.
+- 14.20 slots that moved or read zero in 14.42: `0x2828` (14.20 longjmp)
+  holds a pointer in another band (`0x82e64..` run 5, `0x80a1c..` run 6)
+  with no `0x50` partner slot; `0x3e38` (setjmp), `0x46f8` (Requirements)
+  and `0x4fd0` (memcpy) read 0; `0x3428` (mprotect) is not a libkernel
+  pointer.
 
 Text scanning is disabled: WebKit `.text` is execute-only, so every text
-read with this primitive kills the WebProcess. This revision (probe v6, not
-yet run on the console) adds `src/measure/got-scan-v6.js`. `src/main.js`
+read with this primitive kills the WebProcess. Probe v6 adds
+`src/measure/got-scan-v6.js`. `src/main.js`
 loads it after `fontseg-1442.js`, and it replaces `fr_scan_got()`. It logs
 the real external entries outside the dump window, searches `0x50` pairs
 over all external entries, logs the `0x50` partner slots of the `0x2828`
@@ -97,6 +101,7 @@ probe-14.42/
   src/firmware/calibration/14.42.js   placeholders, calibrated:false
   src/measure/fontseg-1442.js         Stage 1/2 + measurement code
   src/measure/got-scan-v6.js          probe v6 fr_scan_got() override
+  analysis/analyze.py                 offline run 5 GOT dump analyzer
   LICENSE                 MIT (from the 14.20 full chain)
 ```
 
@@ -199,8 +204,9 @@ the beacon output and to spot which layout regions moved.
 
 ## 14.42 measured deltas so far
 
-From the 2026-12-22 console run (one full walk plus the GOT scan). The
-object-graph deltas are the same on three boots. All are deltas from `VT`.
+From the 2026-12-22 console runs (walk plus GOT scan; run 5 and probe v6
+run 6 agree). The object-graph deltas are the same on all runs. All are
+deltas from `VT`.
 
 | Field | 14.42 delta from VT |
 |---|---|
@@ -219,29 +225,37 @@ GOT scan: the 31-entry libkernel import cluster has span `0x478e0` (same as
 `0x1d0000`, the cluster sits at GOT+`0x2930..0x2a38`, around the 14.20 errno
 slot `0x2950` and strerror slot `0x2970`. 14.42 does not use the 14.20
 setjmp slot `0x3e38` (reads 0) or longjmp slot `0x2828` (holds a pointer in
-the `0x82e64..` band, not libc), so the probe searches the GOT range for the
+another band, not libc), so the probe searches the GOT range for the
 real pair.
 
-## Run 5 GOT facts (14.42)
+## Run 5 and run 6 GOT facts (14.42)
 
 All slot numbers below are relative to GOT base delta `0x1d0000` from VT.
+Run 6 is probe v6 on a new boot (VT `0x83a2ccde8`).
 
-| Item | Value |
-|---|---|
-| external entries in GOT+`0x0..0x6000` | 996 |
-| last external entry | GOT+`0x3c20` |
-| noise entries (`0x8000000xx`) | 144, at VT slots `0x1f2388..0x1f3858` |
-| real external entries outside dump window | 4 (not logged in run 5) |
-| libc base (candidate, from known RVAs) | `0x800808000` |
-| lowest libc import | libc+`0x490` at GOT+`0x19b8` |
-| memcpy | libc+`0x5ad80` at GOT+`0x3bf0` |
-| time | libc+`0x64cb0` at GOT+`0x2018` |
-| libc sub-clusters | 160 entries `0x800808490..0x800892b50`; 56 entries `0x8008d9370..0x800927e80` |
-| `0x50`-apart value pairs (whole dump) | 34 unique value pairs, 36 slot pairs |
-| `0x50`-apart value pairs (libc band) | 10 |
-| slot `0x2828` (14.20 longjmp) | `0x82e653d90` (`0x82e64..` band, not libc) |
-| slots `0x3e38`, `0x46f8`, `0x4fd0` (14.20 setjmp/Requirements/memcpy) | 0 |
-| slot `0x3428` (14.20 mprotect) | not a libkernel pointer |
+| Item | Run 5 | Run 6 |
+|---|---|---|
+| external entries in GOT+`0x0..0x6000` (dump) | 996 | 1054 |
+| last external entry | GOT+`0x3c20` | GOT+`0x3c20` |
+| noise entries (`0x8000000xx`) | 144 | 144 |
+| real external entries outside dump window | 4 (not logged) | 4, logged (see below) |
+| libc base (candidate, from known RVAs) | `0x800808000` | `0x80e888000` |
+| lowest libc import | libc+`0x490` @ `0x19b8` | same |
+| memcpy | libc+`0x5ad80` @ `0x3bf0` | same |
+| time | libc+`0x64cb0` @ `0x2018` | same |
+| libc value clusters | 160 + 56 entries | 160 + 56 entries |
+| `0x50`-apart value pairs (all external) | 34 unique / 36 slot pairs | 42 unique / 44 slot pairs |
+| `0x50`-apart value pairs (libc band) | 10 | 10 (same RVAs) |
+| slot `0x2828` (14.20 longjmp) | `0x82e653d90` | `0x80a1d3d90` |
+| slots `0x3e38`, `0x46f8`, `0x4fd0` (14.20 setjmp/Requirements/memcpy) | 0 | 0 |
+| slot `0x3428` (14.20 mprotect) | not libkernel | not libkernel |
+
+Run 6 extra external entries (GOT offset @ value):
+`0x1b268@0x880858740`, `0x272a8@0x880997dc0`, `0x272d0@0x880995b00`,
+`0x27390@0x880808020`. The dump and pair counts differ per boot because
+`fr_is_module_like()` excludes a window around VT; a library that lands near
+WebKit is dropped (ASLR). The libkernel cluster, the libc bands, and the 10
+libc-band pairs are the same in both runs.
 
 Libc-band `0x50` pairs (lo = setjmp candidate, hi = longjmp candidate):
 
@@ -258,10 +272,21 @@ Libc-band `0x50` pairs (lo = setjmp candidate, hi = longjmp candidate):
 | I | `0xdd100` @ `0x1580` | `0xdd150` @ `0x2220` |
 | J | `0xdf000` @ `0x3ad0` | `0xdf050` @ `0x2298` |
 
-None of the lo values ends in `0x530` or the hi values in `0xf20`, the low12
-hint reported for 14.23 JSC, so that hint does not select a pair here.
-The 14.23 hint and the 14.20 `LJ_PAIR` check (`longjmp - setjmp = 0x50`) also
-conflict; treat the pair list as unconfirmed.
+Notes on the candidate list:
+
+- The 14.42 libc band fits `libSceLibcInternal`: 14.00 evidence gives
+  memcpy RVA `0x5ad80` and text size `0x128000`, and the 14.20 WebKit
+  setjmp/longjmp imports sit in that module. The 10 pairs are in this band.
+- Measured PS5 `libc` pairs are `0x50` apart: 14.10 `libc.prx` setjmp
+  `0xb0020` / longjmp `0xb0070`, and 14.20 GOT slots `0x3e38` / `0x2828`
+  (`longjmp - setjmp = 0x50`, verified by behavior). The 14.42 `libc.prx`
+  offsets are not known. The 14.20 slot numbers do not apply: the 14.42 GOT
+  table has 1058 real entries and ends at `0x3c20`.
+- The 14.00 / 14.23 JSC low12 hint (`0x530` / `0xf20`) does not match any
+  libc-band value in either run. Those 14.00 / 14.23 slots resolve to two
+  different modules, so that hint is not a pair and is not used.
+- `0x2828` holds a value in another band with no `0x50` partner slot, so
+  the 14.20 longjmp slot is gone.
 
 If `VT` has RVA `0x71a0de8` (14.20 value `0x71a08f0` plus `0x4f8`), then the
 module base `VT - 0x71a0de8` is page-aligned and the measured deltas give:
@@ -271,10 +296,10 @@ GOT `0x7370de8`. These RVAs are an inference, not yet verified.
 
 ## Risks and limits
 
-- **Run 5 passed; probe v6 not yet run on hardware.** Run 5 ended with
-  `MEASURE_OK cycles=71` after the text scan was disabled. Probe v6 (extRest,
-  all-external pair search, LJ partner slots) has not run on the console yet.
-  Earlier runs died at the first text chunk because `.text` is execute-only.
+- **Runs 5 and 6 passed.** Run 5 ended with `MEASURE_OK cycles=71` after the
+  text scan was disabled. Probe v6 ran in run 6 and also ended with
+  `MEASURE_OK cycles=71`. Earlier runs died at the first text chunk because
+  `.text` is execute-only.
 - **FontRanges entry may be patched.** If 14.42 patched the
   `CSSSegmentedFontFace::fontRanges()` reentrancy bug, Stage 1 or Stage 2
   stops with `MEASURE-ABORT stage1-no-leak` or `stage2-no-OOB`. That is an
@@ -299,12 +324,12 @@ GOT `0x7370de8`. These RVAs are an inference, not yet verified.
 
 ## Next steps after the log
 
-1. Run probe v6 on the console and send `beacons.log`. Check
-   `MEASURE-GOT-EXTREST*` (the 4 unlogged entries), `MEASURE-GOT-PAIR50-*`
-   (all external pairs), `MEASURE-GOT-LJ`, and all `MEASURE-GOT-CL-*` lines.
-2. Use the run 6 log to cut down the setjmp/longjmp candidate list. If it
-   stays ambiguous, add a behavioral setjmp test (port the 14.20 K1 trigger:
-   fake graph in CF+`0x58`, callable object, read the jmp_buf RIP/RSP).
+1. Run 6 is done (probe v6 ran; see the run 6 facts above).
+2. The static search is exhausted: 10 libc-band pairs stay. Next is a
+   behavioral setjmp test: port the 14.20 K1 trigger (fake graph in
+   CF+`0x58`, callable object, read the jmp_buf RIP/RSP) and call one
+   candidate. That needs the native stage from
+   `payloads/14.20-full/src/native/boot.fast.js` and the fake stage buffer.
 3. Fill `src/firmware/offsets/14.42.js` with VT-anchored deltas (or
    convert to RVA once the base is confirmed) after cross-boot agreement.
 4. Confirm `MEASURE-RELATIONS` matches the expected `clientAP - fakeClientVt`
