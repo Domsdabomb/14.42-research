@@ -8,7 +8,7 @@
 // Keep calibrated:false until every field the native stage consumes is
 // measured and verified.
 //
-// Console measurements (six runs, 2026-12-22; the object-graph deltas are
+// Console measurements (eight runs, 2026-12-22; the object-graph deltas are
 // the same on all runs). All values are deltas from the Stage-2 vtable
 // pointer VT. They are candidates until the native chain is gate-verified.
 const MEASURED_FROM_VT = {
@@ -17,14 +17,20 @@ const MEASURED_FROM_VT = {
   wk_fake_client_vtable: 0xccb60,
   wk_client_font_property_changed: -0x31971c8, // vtable slot 4 / wk_ret
   observer_wrapper_vtable: -0x366f8,
-  // Candidate callable table at functionAP-0x8180. Slot 0 equals slot 4,
-  // slot 2 is the wk_function_slot2 candidate. Not yet gate-verified.
-  // Probe v7 (K1 trigger test) reads slot 2 at this table and requires
-  // its delta to be -0x29a9078. Setjmp/longjmp candidate D (libc+0x5de20
-  // at GOT+0x2a68, libc+0x5de70 at GOT+0x2a40) is tested; the result is
-  // not measured yet.
+  // Candidate callable table at functionAP-0x8180. Run 8 slots (deltas):
+  // 0x0 -0x31971c8, 0x8 -0x30dbdf8, 0x10 -0x29a9078, repeated at
+  // 0x40/0x48/0x50. fr_function_ap slots 0/1 match (same shape). Not yet
+  // gate-verified. Probe v8 reads slot 2 and requires delta -0x29a9078.
+  // Setjmp/longjmp candidate D (libc+0x5de20 at GOT+0x2a68, libc+0x5de70
+  // at GOT+0x2a40) is tested; run 7 gave no jmp_buf (MEASURE-K1-SJ ok=0)
+  // and run 8 gave MEASURE-K1-DIAG time=0 (abort K1_DIAG_NO_CALL), so the
+  // trigger did not reach the callable yet.
   wk_function_ap_cand: -0x3e878,
   wk_function_slot2_cand: -0x29a9078,
+  // Run 8 object slots (deltas from VT): fake client vtable s0 -0x16c33b8,
+  // s1 -0x16c3058, s2 stub (-0x31971c8), s3 -0x16bed88, s4 -0x16bebf8,
+  // s5 stub, s6 -0x28d9758, s7 -0x16beb08. libc time at GOT+0x2018 was
+  // 0x83f390cb0 (run 8).
   // GOT scan: 31-entry libkernel import cluster (span 0x478e0) at slots
   // 0x1d2930..0x1d2a38. It sits around GOT+0x2950/0x2970 only if the GOT
   // base delta from VT is 0x1d0000 (14.20 was 0x1cf000). Still a candidate.
