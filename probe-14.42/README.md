@@ -1,15 +1,39 @@
 # PS5 14.42 fontRanges calibration probe
 
-Status: **measurement probe only. Not yet completed on a 14.42 console.**
-Four 14.42 runs completed Stage 1/2, the object-graph walk, and the 1 MiB
-GOT scan. The 31-entry libkernel import cluster is at VT-relative slots
-0x1d2930..0x1d2a38. That fits GOT+0x2930..0x2a38 (around the 14.20 errno
-and strerror slots) only with a GOT base delta of 0x1d0000, so 0x1d0000 is
-the working GOT base candidate. Text scanning is now disabled: WebKit
-`.text` is execute-only, so every text read with this primitive kills the
-WebProcess. This revision dumps the external pointers in GOT+0x0..0x6000
-and searches for 0x50-apart setjmp/longjmp pairs in that range. No 14.42
-calibration is committed yet. All placeholders stay `calibrated: false`.
+Status: **measurement probe only. Not calibrated yet (`calibrated: false`).**
+Five 14.42 console runs completed Stage 1/2 and the object-graph walk. Run 5
+also completed the 1 MiB GOT scan and ended with `VERDICT MEASURE_OK
+cycles=71`. Run 5 facts:
+
+- The 31-entry libkernel import cluster is at VT-relative slots
+  `0x1d2930..0x1d2a38`, which fits GOT+`0x2930..0x2a38` (around the 14.20
+  errno/strerror slots) with GOT base delta `0x1d0000` (14.20: `0x1cf000`).
+- The external table has 996 dump entries in GOT+`0x0..0x6000`; the last one
+  is at GOT+`0x3c20`. 144 entries are `0x8000000xx` noise values at VT
+  slots `0x1f2388..0x1f3858`, outside the dump window. 4 real external
+  entries are also outside the dump window and were never logged.
+- The 14.42 system libc band is identified (strong): values start at
+  `0x800808490` (base `0x800808000`). It has two sub-clusters: 160 entries
+  at `0x800808490..0x800892b50` and 56 entries at `0x8008d9370..0x800927e80`.
+  Three values match the 14.00-14.23 system libc layout exactly:
+  `0x800808490` = libc+`0x490` (lowest import) at GOT+`0x19b8`,
+  `0x800862d80` = libc+`0x5ad80` (memcpy) at GOT+`0x3bf0`, and
+  `0x80086ccb0` = libc+`0x64cb0` (time) at GOT+`0x2018`.
+- 10 libc-band value pairs are `0x50` apart (setjmp/longjmp candidates, A-J
+  in the table below). None is confirmed yet.
+- 14.20 slots that moved or read zero in 14.42: `0x2828` (longjmp) holds
+  `0x82e653d90`, a pointer in the `0x82e64..` band (not libc); `0x3e38`
+  (setjmp), `0x46f8` (Requirements) and `0x4fd0` (memcpy) read 0; `0x3428`
+  (mprotect) is not a libkernel pointer.
+
+Text scanning is disabled: WebKit `.text` is execute-only, so every text
+read with this primitive kills the WebProcess. This revision (probe v6, not
+yet run on the console) adds `src/measure/got-scan-v6.js`. `src/main.js`
+loads it after `fontseg-1442.js`, and it replaces `fr_scan_got()`. It logs
+the real external entries outside the dump window, searches `0x50` pairs
+over all external entries, logs the `0x50` partner slots of the `0x2828`
+value, and reports all value clusters. No 14.42 calibration is committed
+yet. All placeholders stay `calibrated: false`.
 
 This bundle is the first step of the 14.42 port. It uses the same
 `CSSSegmentedFontFace::fontRanges()` UAF entry as the public 14.20 full chain
@@ -34,15 +58,17 @@ elfldr). Those stages still need 14.42 kernel offsets and gate checks.
    (`MEASURE-FUNCTION-TABLE-CAND`).
 4. Scans the VT-anchored GOT window (`VT + 0x100000 .. VT + 0x200000`, one
    1 MiB chunk) for pointers into `0x800000000..0x900000000` outside the
-   WebKit image, and logs clusters and entries. The 14.20 GOT is at
-   `VT + 0x1cf000`. The next window at `VT + 0x200000` crashed the
-   WebProcess on the first 14.42 walk, so it is not scanned. From the
-   bytes already read it logs the full 31-entry libkernel cluster, the
-   qwords at GOT+0x60/0x70/0x80/0xa0/0xa80/0xc40 and the 14.20 slots
-   `0x2828`, `0x2950`, `0x2970`, `0x3e38`, `0x46f8`, `0x4fd0` for GOT base
-   delta `0x1d0000`, dumps all external pointers in GOT+0x0..0x6000, and
-   searches for value pairs 0x50 apart inside that GOT range. This costs no
-   extra cycles.
+   WebKit image, and logs clusters (up to 24) and entries. The 14.20 GOT is
+   at `VT + 0x1cf000`. The next window at `VT + 0x200000` crashed the
+   WebProcess on the first 14.42 walk, so it is not scanned. From the bytes
+   already read it logs the full 31-entry libkernel cluster, the qwords at
+   GOT+0x60/0x70/0x80/0xa0/0xa80/0xc40 and the 14.20 slots `0x2828`,
+   `0x2950`, `0x2970`, `0x3e38`, `0x46f8`, `0x4fd0` for GOT base delta
+   `0x1d0000`, dumps all external pointers in GOT+0x0..0x6000, logs the real
+   external entries outside that dump window (`MEASURE-GOT-EXTREST*`),
+   searches for value pairs 0x50 apart over all external entries, and logs
+   the slots that hold `lj-0x50` and `lj+0x50` (`MEASURE-GOT-LJ`). This costs
+   no extra cycles.
 5. **No text scan.** WebKit `.text` is mapped execute-only on PS5, so a
    string-oracle read of code pages faults and kills the WebProcess. Runs 3
    and 4 stopped at the first text chunk with no `MEASURE-TEXT-CHUNK`. The
@@ -70,6 +96,7 @@ probe-14.42/
   src/firmware/offsets/14.42.js       placeholders, calibrated:false
   src/firmware/calibration/14.42.js   placeholders, calibrated:false
   src/measure/fontseg-1442.js         Stage 1/2 + measurement code
+  src/measure/got-scan-v6.js          probe v6 fr_scan_got() override
   LICENSE                 MIT (from the 14.20 full chain)
 ```
 
@@ -130,7 +157,10 @@ creates `certs/localhost.pem` on first start with `openssl`.
 | `MEASURE-GOT-Q-LOW`, `MEASURE-GOT-Q-MID`, `MEASURE-GOT-Q-HI` | Qwords at the 14.20 GOT slot offsets for base delta `0x1d0000`, split across three lines. |
 | `MEASURE-GOT-BASE` | GOT base delta candidate and the matching inferred VT/GOT RVAs. |
 | `MEASURE-GOT-DUMP-COUNT`, `MEASURE-GOT-DUMP-*` | External pointers in GOT+0x0..0x6000 as `gotOffset@value`. |
-| `MEASURE-GOT-PAIR50-*`, `MEASURE-GOT-PAIR-*` | GOT entries whose values are 0x50 apart (setjmp/longjmp candidates) or within 0x80. |
+| `MEASURE-GOT-EXTREST`, `MEASURE-GOT-EXTREST-*` | Count of noise vs real external entries outside the dump window, and the real ones as `slotDelta@value`. |
+| `MEASURE-GOT-PAIR50-COUNT`, `MEASURE-GOT-PAIR50-*` | All external entries whose values are 0x50 apart (setjmp/longjmp candidates), from all external entries; up to 64 slot pairs, 4 per line. |
+| `MEASURE-GOT-PAIR-*` | GOT entries (dump window) whose values are within 0x80. |
+| `MEASURE-GOT-LJ` | Value at slot `0x2828` and the slots that hold `lj-0x50` / `lj+0x50`. |
 | `MEASURE-TEXT-SKIP` | Text scan disabled because WebKit `.text` is execute-only. |
 | `MEASURE-DONE` / `VERDICT` | Final cycle count and result. |
 
@@ -169,8 +199,8 @@ the beacon output and to spot which layout regions moved.
 
 ## 14.42 measured deltas so far
 
-From the 2026-12-22 console runs (full walk plus GOT scan). The
-object-graph deltas are the same on all four boots. All are deltas from `VT`.
+From the 2026-12-22 console run (one full walk plus the GOT scan). The
+object-graph deltas are the same on three boots. All are deltas from `VT`.
 
 | Field | 14.42 delta from VT |
 |---|---|
@@ -182,16 +212,56 @@ object-graph deltas are the same on all four boots. All are deltas from `VT`.
 | callable table candidate (`functionAP - 0x8180`) | `-0x3e878` |
 | callable table slot 0 | `-0x31971c8` (same as slot 4) |
 | callable table slot 2 candidate | `-0x29a9078` |
-| GOT base candidate | `+0x1d0000` |
-| libkernel cluster slots (31 entries) | `0x1d2930..0x1d2a38` |
 
 GOT scan: the 31-entry libkernel import cluster has span `0x478e0` (same as
 14.20) and occupies VT-relative slots `0x1d2930..0x1d2a38` (first entry at
 `0x1d2980`). Its values change with ASLR per boot. With GOT base delta
 `0x1d0000`, the cluster sits at GOT+`0x2930..0x2a38`, around the 14.20 errno
 slot `0x2950` and strerror slot `0x2970`. 14.42 does not use the 14.20
-setjmp slot `0x3e38` (reads 0) or longjmp slot `0x2828` (reads a WebKit
-pointer), so the probe now searches the GOT range for the real pair.
+setjmp slot `0x3e38` (reads 0) or longjmp slot `0x2828` (holds a pointer in
+the `0x82e64..` band, not libc), so the probe searches the GOT range for the
+real pair.
+
+## Run 5 GOT facts (14.42)
+
+All slot numbers below are relative to GOT base delta `0x1d0000` from VT.
+
+| Item | Value |
+|---|---|
+| external entries in GOT+`0x0..0x6000` | 996 |
+| last external entry | GOT+`0x3c20` |
+| noise entries (`0x8000000xx`) | 144, at VT slots `0x1f2388..0x1f3858` |
+| real external entries outside dump window | 4 (not logged in run 5) |
+| libc base (candidate, from known RVAs) | `0x800808000` |
+| lowest libc import | libc+`0x490` at GOT+`0x19b8` |
+| memcpy | libc+`0x5ad80` at GOT+`0x3bf0` |
+| time | libc+`0x64cb0` at GOT+`0x2018` |
+| libc sub-clusters | 160 entries `0x800808490..0x800892b50`; 56 entries `0x8008d9370..0x800927e80` |
+| `0x50`-apart value pairs (whole dump) | 34 unique value pairs, 36 slot pairs |
+| `0x50`-apart value pairs (libc band) | 10 |
+| slot `0x2828` (14.20 longjmp) | `0x82e653d90` (`0x82e64..` band, not libc) |
+| slots `0x3e38`, `0x46f8`, `0x4fd0` (14.20 setjmp/Requirements/memcpy) | 0 |
+| slot `0x3428` (14.20 mprotect) | not a libkernel pointer |
+
+Libc-band `0x50` pairs (lo = setjmp candidate, hi = longjmp candidate):
+
+| ID | lo RVA, slot | hi RVA, slot |
+|---|---|---|
+| A | `0x4ef0` @ `0x1918` | `0x4f40` @ `0x3a88` |
+| B | `0x167e0` @ `0x1960` | `0x16830` @ `0xbc0`, `0x1570` |
+| C | `0x427d0` @ `0x1930` | `0x42820` @ `0x2198` |
+| D | `0x5de20` @ `0x2a68` | `0x5de70` @ `0x1438`, `0x2a40` |
+| E | `0x7b5a0` @ `0x15f8` | `0x7b5f0` @ `0x1998` |
+| F | `0xda410` @ `0x2158` | `0xda460` @ `0x2180` |
+| G | `0xdcfd0` @ `0x1808` | `0xdd020` @ `0x2110` |
+| H | `0xdd0b0` @ `0x15a8` | `0xdd100` @ `0x1580` |
+| I | `0xdd100` @ `0x1580` | `0xdd150` @ `0x2220` |
+| J | `0xdf000` @ `0x3ad0` | `0xdf050` @ `0x2298` |
+
+None of the lo values ends in `0x530` or the hi values in `0xf20`, the low12
+hint reported for 14.23 JSC, so that hint does not select a pair here.
+The 14.23 hint and the 14.20 `LJ_PAIR` check (`longjmp - setjmp = 0x50`) also
+conflict; treat the pair list as unconfirmed.
 
 If `VT` has RVA `0x71a0de8` (14.20 value `0x71a08f0` plus `0x4f8`), then the
 module base `VT - 0x71a0de8` is page-aligned and the measured deltas give:
@@ -201,10 +271,10 @@ GOT `0x7370de8`. These RVAs are an inference, not yet verified.
 
 ## Risks and limits
 
-- **Not completed on hardware.** The last 14.42 run walked the object graph
-  and scanned the 1 MiB GOT window, then died at the first text chunk. Text
-  scanning is now disabled; the rerun should end with `MEASURE_OK`. This
-  revision has not run on the console yet.
+- **Run 5 passed; probe v6 not yet run on hardware.** Run 5 ended with
+  `MEASURE_OK cycles=71` after the text scan was disabled. Probe v6 (extRest,
+  all-external pair search, LJ partner slots) has not run on the console yet.
+  Earlier runs died at the first text chunk because `.text` is execute-only.
 - **FontRanges entry may be patched.** If 14.42 patched the
   `CSSSegmentedFontFace::fontRanges()` reentrancy bug, Stage 1 or Stage 2
   stops with `MEASURE-ABORT stage1-no-leak` or `stage2-no-OOB`. That is an
@@ -218,6 +288,10 @@ GOT `0x7370de8`. These RVAs are an inference, not yet verified.
 - **GOT base is a candidate.** `0x1d0000` is inferred from the libkernel
   cluster position. The GOT range dump and setjmp/longjmp pair search are
   meant to confirm it.
+- **setjmp/longjmp pair is not confirmed.** Ten libc-band pairs are `0x50`
+  apart. None is verified by behavior. Calling a wrong candidate through the
+  native call path can kill the WebProcess, so behavior tests need a
+  crash-safe plan first.
 - **SVG/WebView process is one-shot.** After the run, close the User's Guide
   page to tear down the WebProcess. Repeated runs should reload the page.
 - **No kernel work.** This probe never touches the kernel. It gives userland
@@ -225,10 +299,12 @@ GOT `0x7370de8`. These RVAs are an inference, not yet verified.
 
 ## Next steps after the log
 
-1. Compare `MEASURE-VT` across boots to confirm the ASLR slide behavior.
-2. Review the rerun log for `MEASURE_DONE`/`MEASURE_OK`, `MEASURE-TEXT-SKIP`,
-   `MEASURE-GOT-BASE`, `MEASURE-GOT-Q-*`, `MEASURE-GOT-DUMP-*`, and
-   `MEASURE-GOT-PAIR50-*`.
+1. Run probe v6 on the console and send `beacons.log`. Check
+   `MEASURE-GOT-EXTREST*` (the 4 unlogged entries), `MEASURE-GOT-PAIR50-*`
+   (all external pairs), `MEASURE-GOT-LJ`, and all `MEASURE-GOT-CL-*` lines.
+2. Use the run 6 log to cut down the setjmp/longjmp candidate list. If it
+   stays ambiguous, add a behavioral setjmp test (port the 14.20 K1 trigger:
+   fake graph in CF+`0x58`, callable object, read the jmp_buf RIP/RSP).
 3. Fill `src/firmware/offsets/14.42.js` with VT-anchored deltas (or
    convert to RVA once the base is confirmed) after cross-boot agreement.
 4. Confirm `MEASURE-RELATIONS` matches the expected `clientAP - fakeClientVt`
