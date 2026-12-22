@@ -8,7 +8,7 @@
 // Keep calibrated:false until every field the native stage consumes is
 // measured and verified.
 //
-// Console measurements (nine runs, 2026-12-22; the object-graph deltas are
+// Console measurements (ten runs, 2026-12-22; the object-graph deltas are
 // the same on all runs). All values are deltas from the Stage-2 vtable
 // pointer VT. They are candidates until the native chain is gate-verified.
 const MEASURED_FROM_VT = {
@@ -17,24 +17,31 @@ const MEASURED_FROM_VT = {
   wk_fake_client_vtable: 0xccb60,
   wk_client_font_property_changed: -0x31971c8, // vtable slot 4 / wk_ret
   observer_wrapper_vtable: -0x366f8,
-  // Candidate callable table at functionAP-0x8180. Run 8/9 slots (deltas):
+  // Candidate callable table at functionAP-0x8180. Run 8/9/10 slots (deltas):
   // 0x0 -0x31971c8, 0x8 -0x30dbdf8, 0x10 -0x29a9078, repeated at
   // 0x40/0x48/0x50. fr_function_ap slots 0/1 match (same shape). Not yet
-  // gate-verified; the probe reads slot 2 and requires delta -0x29a9078.
+  // gate-verified: probe v10 no longer assumes that slot 2 is the two-field
+  // call thunk.
   // Setjmp/longjmp candidate D (libc+0x5de20 at GOT+0x2a68, libc+0x5de70
   // at GOT+0x2a40) is tested; run 7 gave no jmp_buf (MEASURE-K1-SJ ok=0),
-  // run 8 gave MEASURE-K1-DIAG time=0 (abort K1_DIAG_NO_CALL), and run 9
-  // (v8) stopped after MEASURE-K1-DIAG-GOT (time=0x8002f4cb0, cycles=118)
-  // with no K1-REACH/K1-RELAY/K1-RESTORE beacon. Probe v9 uses no libc call
-  // before the setjmp step and keeps W64(0xb0, callable - 1) (the WeakPtr
-  // ref in WeakHashSet::forEach adds 1).
+  // run 8 gave MEASURE-K1-DIAG time=0 (abort K1_DIAG_NO_CALL), run 9 (v8)
+  // stopped after MEASURE-K1-DIAG-GOT (time=0x8002f4cb0, cycles=118) and
+  // run 10 (v9) stopped after K1-SYNC-REACH kind=sa|cycles=121; both used a
+  // stage copy of the client vtable. Probe v10 uses the real fake client
+  // vtable and no libc call before the setjmp step: step 1 relay (call slot2
+  // = client ref, W+0x10 0x21 -> 0x22), step 2 setjmp (FreeBSD jmp_buf at
+  // W), step 3 longjmp (same trigger kind and JS helper as step 2), then
+  // fallback stage-vtable probes 4A..4E only if step 1 misses. The pack
+  // keeps W64(0xb0, callable - 1) (the WeakPtr ref in forEach adds 1).
   wk_function_ap_cand: -0x3e878,
   wk_function_slot2_cand: -0x29a9078,
   // Run 8/9 object slots (deltas from VT): fake client vtable s0 -0x16c33b8,
   // s1 -0x16c3058, s2 stub (-0x31971c8), s3 -0x16bed88, s4 -0x16bebf8,
   // s5 stub, s6 -0x28d9758, s7 -0x16beb08. libc time at GOT+0x2018 was
-  // 0x83f390cb0 (run 8) and 0x8002f4cb0 (run 9): libc base 0x800290000,
-  // RVA 0x64cb0.
+  // 0x83f390cb0 (run 8), 0x8002f4cb0 (run 9) and 0x839118cb0 (run 10):
+  // RVA 0x64cb0. Run 10: VT 0x8218f8de8, CF 0x100027b3c0, stage table
+  // 0x10008910a0, libc base 0x8390b4000, candidate D setjmp 0x839111e20 /
+  // longjmp 0x839111e70, orig m_clients counts op 7 / max 1024.
   // GOT scan: 31-entry libkernel import cluster (span 0x478e0) at slots
   // 0x1d2930..0x1d2a38. It sits around GOT+0x2950/0x2970 only if the GOT
   // base delta from VT is 0x1d0000 (14.20 was 0x1cf000). Still a candidate.
