@@ -1,13 +1,14 @@
 # PS5 14.42 fontRanges calibration probe
 
 Status: **measurement probe only. Not calibrated yet (`calibrated: false`).**
-Fifteen 14.42 console runs are done. Runs 5/6 completed Stage 1/2, the
+Sixteen 14.42 console runs are done. Runs 5/6 completed Stage 1/2, the
 object-graph walk and the 1 MiB GOT scan (`VERDICT MEASURE_OK cycles=71`).
-Runs 7-13 (probes v7-v11) ported the K1 trigger step by step. Runs 14/15
-(probe v12, two boots) passed all steps (`VERDICT MEASURE_OK cycles=152`):
-the empty-observer step survived, the callable step hit (`arg10=0x22`), and
-candidate D `setjmp`/`longjmp` worked (`sjOk=1`, `cw=0x037f`, `mx=0x9fe1`,
-`returned=1`, `ljTried=1`); CF+`0x58` was restored (`ok=1`).
+Runs 7-13 (probes v7-v11) ported the K1 trigger step by step. Runs 14/15/16
+(probe v12, three boots) passed all steps (`VERDICT MEASURE_OK`, cycles
+152/152/143): the empty-observer step survived, the callable step hit
+(`arg10=0x22`), and candidate D `setjmp`/`longjmp` worked (`sjOk=1`,
+`cw=0x037f`, `mx=0x9fe1`, `returned=1`, `ljTried=1`); CF+`0x58` was
+restored (`ok=1`).
 
 History in short: runs 8-10 died with stage copies of the client vtable.
 Run 10 showed `WeakHashSet::forEach` builds a `WeakPtr` whose ref adds 1 at
@@ -83,8 +84,9 @@ setjmp/longjmp test. It does **not** run the 14.20 native chain; that needs
      `fontPropertyChanged` runs `m_cache.clear()` and `forEach` on an empty
      set and returns with no callable call. Logs `arg10` (0), `c28`, `g20ok`,
      `cfOp`/`cfMax` (`2`/`1024` if the fake walk ran). A `K1-POST-1` mark
-     means `contains` and the callback entry are safe (runs 14/15:
-     `K1-POST-1`, `arg10=0|c28=0x100|g20ok=1|cfOp=2`; `cfMax` 1024/512).
+     means `contains` and the callback entry are safe (runs 14-16:
+     `K1-POST-1`, `arg10=0|c28=0x100|g20ok=1|cfOp=2`; `cfMax`
+     1024/512/1024).
    - Step 1b `MEASURE-K1-CALLABLE-TABLE`/`-CALLABLE`: runs after step 1 in
      all cases. Requires the callable table at `VT - 0x3e878` to have
      slot0 = stub and slot2 = `VT - 0x29a9078`; a mismatch aborts
@@ -92,18 +94,18 @@ setjmp/longjmp test. It does **not** run the 14.20 native chain; that needs
      (`+0x10` = `0x21`), `W+0x10` = client `ref`: slot2 calls `ref(W+8)`;
      `arg10` `0x22` = table and wrapper layout work. Logs `g78`/`g7c` (stay
      `0`/`512`), `gb0ok`, `g20ok`. A miss logs `MEASURE-K1-SKIP libc=1`.
-     Runs 14/15: `shapeOk=1` and `arg10=0x22` (hit).
+     Runs 14-16: `shapeOk=1` and `arg10=0x22` (hit).
    - Step 2 `MEASURE-K1-SJ` (if step 1b hits): `W+8` = `jmp_buf` at
      `g+0x800`, `W+0x10` = candidate `setjmp`; `setjmp(W+8)` writes the
      FreeBSD jmp_buf (`+0` rip, `+8` rbx, `+0x10` rsp, `+0x18` rbp,
      `+0x20..+0x38` r12..r15, `+0x40` cw, `+0x44` mxcsr). `ok=1` if rip is
-     module-like, rsp/mxcsr nonzero, cw `0x037f` or `0x0340..`. Runs 14/15:
+     module-like, rsp/mxcsr nonzero, cw `0x037f` or `0x0340..`. Runs 14-16:
      `ok=1`, `cw=0x037f`, `mx=0x9fe1`, `rip=VT-0x16c175b` (stack slot
      `rsp` changes per boot).
    - Step 3 `MEASURE-K1-LJ-PRE`/`-LJ-POST` (if step 2 gives `ok=1`): `W+8`
      = same `jmp_buf`, `W+0x10` = candidate `longjmp`; `returned=1` means
      `longjmp` resumed the step-2 context and the setter returned to JS
-     (runs 14/15: `returned=1`).
+     (runs 14-16: `returned=1`).
    - Sync-XHR marks `K1-SYNC-*`/`K1-POST-*` (`1`, `1B`, `2`, `3`) go to
      `/beacon/<tag>` before and after each trigger: the host log keeps the
      last mark on a crash.
@@ -196,41 +198,40 @@ elnino (`BreadJS/elnino`, 14.20/14.22/14.23) uses the same K1 flow. Its
 `setjmp` slot `0x3e38` is `+0x30` past cluster tail `0x3e08`; 14.42 matches
 (`-0x3e878`, `0x2a68` vs `0x2a38`) and libc RVAs `memcpy 0x5ad80`, `time
 0x64cb0`, `strerror 0x7b5a0` agree. Details: `analysis/elnino-crosscheck.md`.
-Candidate D is proven: runs 14/15 gave `ok=1` (step 2) and `returned=1`
+Candidate D is proven: runs 14-16 gave `ok=1` (step 2) and `returned=1`
 (step 3).
 
 ## 14.42 measured deltas so far
 
-From the console runs of 2026-12-22/23 (runs 5, 6, 8, 10, 13, 14 and 15
-agree on VT deltas); all are deltas from `VT`.
+Console runs 5, 6, 8, 10, 13, 14, 15 and 16 agree on VT deltas; all are
+deltas from `VT`.
 
-Run 14 (probe v12): VT `0x820308de8`; CF `0x100027ae80`; table
-`0x1000894290`; backing `0x10003a8000`; candidate D setjmp `0x82cb2de20` /
-longjmp `0x82cb2de70`; graph `0x10003aa000`, `W` `0x10003aa400`, `BUF`
-`0x10003aa800`, `ARG` `0x10003aa900`, `candTable` `0x8202ca570`;
-`K1-CTRL` `key=4|size=8|opBefore=7|opAfter=6|maxAfter=1024`;
-`K1-ATTR` `hasSA=1|throw=SyntaxError|back=100%`;
-`K1-EMPTY-OBS` `arg10=0|c28=0x100|g20ok=1|cfOp=2|cfMax=1024`;
-`K1-CALLABLE-TABLE` `shapeOk=1`;
-`K1-CALLABLE` `arg10=0x22|c28=0x100|g78=0|g7c=512|gb0ok=1|g20ok=1|cfOp=2`;
-`K1-SJ` `rip=0x81ec4768d|rsp=0x7efa8e818|rbx=0x1003da7348|r12=1|
-r13=0x8202ec850|cw=0x037f|mx=0x9fe1|c28=0x100`;
-`K1-LJ-POST` `returned=1|c28=0x100|cfOp=2`;
-`K1-RESTORE` `op=7|max=1024|ok=1`;
-`K1-RESULT` `callOk=1|sjOk=1|ljTried=1|cycles=152`. The module slide
-against run 13 is `+0x10c00000`.
+| Field | Run 14 | Run 15 | Run 16 |
+|---|---|---|---|
+| rid | `f1442-mxzionpc-p251m3` | `f1442-mxzj6z1h-59ovkx` | `f1442-mxzldi3x-tgfi40` |
+| VT | `0x820308de8` | `0x817370de8` | `0x82f10cde8` |
+| table | `0x1000894290` | `0x1000890290` | `0x1000894290` |
+| backing | `0x10003a8000` | `0x10003c3000` | `0x10003a8000` |
+| `W`/`BUF`/`ARG` | `0x10003aa400`/`a800`/`a900` | `0x10003c5400`/`5800`/`5900` | `0x10003aa400`/`a800`/`a900` |
+| `candTable` | `0x8202ca570` | `0x817332570` | `0x82f0ce570` |
+| setjmp / longjmp | `0x82cb2de20` / `0x82cb2de70` | `0x83fdade20` / `0x83fdade70` | `0x81ace5e20` / `0x81ace5e70` |
+| `K1-SJ` `rip` | `0x81ec4768d` | `0x815caf68d` | `0x82da4b68d` |
+| `K1-SJ` `rsp` | `0x7efa8e818` | `0x7efb82818` | `0x7efd3a818` |
+| `K1-SJ` `r13` | `0x8202ec850` | `0x817354850` | `0x82f0f0850` |
+| `K1-CTRL` `max` | `1024` | `512` | `1024` |
+| total cycles | `152` | `152` | `143` |
 
-Run 15 (probe v12, second boot): VT `0x817370de8`; table `0x1000890290`;
-backing `0x10003c3000`; setjmp `0x83fdade20` / longjmp `0x83fdade70`;
-`W`/`BUF`/`ARG` `0x10003c5400`/`5800`/`5900`; `candTable` `0x817332570`;
-`K1-CTRL` `key=4|size=8|opBefore=7|opAfter=6|maxBefore=512|maxAfter=512`;
-step 1 `arg10=0|c28=0x100|g20ok=1|cfOp=2`; step 1b `arg10=0x22|g78=0|
-g7c=512|gb0ok=1|g20ok=1|cfOp=2`; `K1-SJ` `rip=0x815caf68d|
-rsp=0x7efb82818|cw=0x037f|mx=0x9fe1`; `K1-LJ-POST` `returned=1`;
-`K1-RESTORE` `op=7|max=512|ok=1`; `K1-RESULT` `callOk=1|sjOk=1|ljTried=1|
-cycles=152`. All VT deltas agree with run 14 (module slide `-0x8f98000`,
-libc slide `+0x13280000`, `rip - VT` `-0x16c175b` in both). `max` is 512
-here and 1024 in run 14; it is not fixed.
+All three boots give `K1-CTRL key=4|size=8|opBefore=7|opAfter=6|err=ok` (one op
+per client; `max` is not fixed), `K1-ATTR hasSA=1|throw=SyntaxError|back=100%`,
+step 1 `arg10=0|c28=0x100|g20ok=1|cfOp=2`, step 1b
+`arg10=0x22|c28=0x100|g78=0|g7c=512|gb0ok=1|g20ok=1|cfOp=2` (`shapeOk=1`),
+`K1-SJ r12=1|q8=0x00009fe10000037f|cw=0x037f|mx=0x9fe1|c28=0x100|cfOp=2`,
+`K1-LJ-POST returned=1|c28=0x100|cfOp=2`, `K1-RESTORE op=7|ok=1`, and
+`K1-RESULT cand=D|callOk=1|sjOk=1|ljTried=1` (`cfMax` follows the table
+`max`). CF is `0x100027ae80` in all runs; graph is `W - 0x400` (`backing +
+0x2000`). `rip - VT = -0x16c175b` and `r13 - VT = -0x1c598` in all three.
+ASLR slides: run 15 vs 14 module `-0x8f98000`, libc `+0x13280000`; run 16
+vs 15 module `+0x17d9c000`, libc `-0x250c8000`.
 
 | Field | 14.42 delta from VT |
 |---|---|
@@ -254,12 +255,12 @@ for the real pair.
 Probe v6 ran on two boots (libc base `0x800808000` / `0x80e888000`); the
 cluster, bands and 10 libc-band `0x50` pairs agree (`analysis/got-runs.md`).
 Candidate D (`setjmp` libc+`0x5de20` @ GOT+`0x2a68`, `longjmp` libc+`0x5de70`
-@ GOT+`0x2a40`) is the pair probe v12 tested; it works (runs 14/15).
+@ GOT+`0x2a40`) is the pair probe v12 tested; it works (runs 14-16).
 Candidate E hi is `strerror`.
 
 ## Risks and limits
 
-- **Runs 5-8, 14 and 15 passed restoration** (runs 14/15: `ok=1`, `op=7`).
+- **Runs 5-8 and 14-16 passed restoration** (runs 14-16: `ok=1`, `op=7`).
   Runs 9-13 died in a trigger (stage vtable copies; v11 relay step). Probe
   v12 has no stage vtable.
 - **FontRanges entry may be patched.** If 14.42 patched the reentrancy bug,
@@ -268,7 +269,7 @@ Candidate E hi is `strerror`.
   cannot be measured here. The libkernel syscall gadget can still come from
   the lowest libkernel import pointer plus 7, as in 14.20.
 - **GOT base is a candidate.** `0x1d0000` comes from the libkernel cluster.
-- **Candidate D and the callable table worked in runs 14/15 (two boots).**
+- **Candidate D and the callable table worked in runs 14-16 (three boots).**
   The other nine libc-band pairs are untested (`0x50` apart; change
   `K1_CANDIDATE_INDEX` in `src/measure/k1-fixture-v7.js`). A wrong table or
   pair can kill the WebProcess; the last `K1-SYNC-*`/`K1-POST-*` mark names
@@ -278,12 +279,12 @@ Candidate E hi is `strerror`.
 
 ## Next steps after the log
 
-1. **Done in runs 14/15 (probe v12, two boots).** K1 trigger, callable
+1. **Done in runs 14-16 (probe v12, three boots).** K1 trigger, callable
    table, candidate D `setjmp` (`sjOk=1`, `cw=0x037f`, `mx=0x9fe1`) and
    `longjmp` (`ljTried=1`, `returned=1`) are proven on 14.42; CF+`0x58`
    restore is `ok=1`. No code change is needed for v12.
 2. Fill `src/firmware/offsets/14.42.js` with the VT-anchored deltas (runs
-   5-15 agree). Keep `calibrated: false` until the base and the remaining
+   5-16 agree). Keep `calibrated: false` until the base and the remaining
    values are confirmed.
 3. Get 14.42 WebKit gadget RVAs from a readable image or another code-pointer
    source (`.text` is execute-only).
