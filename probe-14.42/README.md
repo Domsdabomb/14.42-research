@@ -1,11 +1,11 @@
 # PS5 14.42 fontRanges calibration probe
 
 Status: **measurement probe only. Not calibrated yet (`calibrated: false`).**
-Thirty-seven 14.42 console runs are done. Runs 5/6 completed Stage 1/2, the
+Thirty-eight 14.42 console runs are done. Runs 5/6 completed Stage 1/2, the
 object-graph walk and the 1 MiB GOT scan (`VERDICT MEASURE_OK cycles=71`).
-Runs 7-13 (v7-v11) ported the K1 trigger. Runs 14-37
-(probe v12, twenty-four boots) passed all steps (`VERDICT MEASURE_OK`, cycles
-152/152/143/152/158/140/140/146/152/152/140/152/146/152/149/152/146/143/140/146/146/143/152/152): the empty-observer step survived, the callable step hit
+Runs 7-13 (v7-v11) ported the K1 trigger. Runs 14-38
+(probe v12, twenty-five boots) passed all steps (`VERDICT MEASURE_OK`, cycles
+152/152/143/152/158/140/140/146/152/152/140/152/146/152/149/152/146/143/140/146/146/143/152/152/152): the empty-observer step survived, the callable step hit
 (`arg10=0x22`), and candidate D `setjmp`/`longjmp` worked (`sjOk=1`,
 `cw=0x037f`, `mx=0x9fe1`, `returned=1`, `ljTried=1`); CF+`0x58` was
 restored (`ok=1`).
@@ -75,9 +75,9 @@ setjmp/longjmp test. It does **not** run the 14.20 native chain; that needs
      `fontPropertyChanged` runs `m_cache.clear()` and `forEach` on an empty
      set and returns with no callable call. Logs `arg10` (0), `c28`, `g20ok`,
      `cfOp`/`cfMax` (`2`/`1024` if the fake walk ran). A `K1-POST-1` mark
-     means `contains` and the callback entry are safe (runs 14-37:
-     `K1-POST-1`, `arg10=0|c28=0x100|g20ok=1|cfOp=2`; `cfMax`
-     1024/512/1024/1024/1024/512/1024/512/1024/512/1024/1024/1024/1024/1024/1024/512/512/512/1024/1024/1024/1024/1024).
+     means `contains` and the callback entry are safe (runs 14-38:
+     `K1-POST-1`, `arg10=0|c28=0x100|g20ok=1|cfOp=2`; `cfMax` follows
+     `K1-CTRL` `max`).
    - Step 1b `MEASURE-K1-CALLABLE-TABLE`/`-CALLABLE`: runs after step 1.
      Requires the callable table at `VT - 0x3e878` to have
      slot0 = stub and slot2 = `VT - 0x29a9078`; a mismatch aborts
@@ -85,17 +85,17 @@ setjmp/longjmp test. It does **not** run the 14.20 native chain; that needs
      (`+0x10` = `0x21`), `W+0x10` = client `ref`: slot2 calls `ref(W+8)`;
      `arg10` `0x22` = table and wrapper layout work. Logs `g78`/`g7c` (stay
      `0`/`512`), `gb0ok`, `g20ok`. A miss logs `MEASURE-K1-SKIP libc=1`.
-     Runs 14-37: `shapeOk=1` and `arg10=0x22` (hit).
+     Runs 14-38: `shapeOk=1` and `arg10=0x22` (hit).
    - Step 2 `MEASURE-K1-SJ` (if step 1b hits): `W+8` = `jmp_buf` at
      `g+0x800`, `W+0x10` = candidate `setjmp`; `setjmp(W+8)` writes the
      FreeBSD jmp_buf (`+0` rip, `+8` rbx, `+0x10` rsp, `+0x18` rbp,
      `+0x20..+0x38` r12..r15, `+0x40` cw, `+0x44` mxcsr). `ok=1` if rip is
-     module-like, rsp/mxcsr nonzero, cw `0x037f` or `0x0340..`. Runs 14-37:
+     module-like, rsp/mxcsr nonzero, cw `0x037f` or `0x0340..`. Runs 14-38:
      `ok=1`, `cw=0x037f`, `mx=0x9fe1`, `rip=VT-0x16c175b` (`rsp` changes per boot).
    - Step 3 `MEASURE-K1-LJ-PRE`/`-LJ-POST` (if step 2 gives `ok=1`): `W+8`
      = same `jmp_buf`, `W+0x10` = candidate `longjmp`; `returned=1` means
      `longjmp` resumed the step-2 context and the setter returned to JS
-     (runs 14-37).
+     (runs 14-38).
    - Sync-XHR marks `K1-SYNC-*`/`K1-POST-*` go to
      `/beacon/<tag>` before and after each trigger: the host log keeps the
      last mark on a crash.
@@ -141,6 +141,7 @@ probe-14.42/
   analysis/v12-runs-11.md             probe v12 run 35 details
   analysis/v12-runs-12.md             probe v12 run 36 details
   analysis/v12-runs-13.md             probe v12 run 37 details
+  analysis/v12-runs-14.md             probe v12 run 38 details
   LICENSE                 MIT (14.20 full chain)
 ```
 
@@ -196,38 +197,37 @@ elnino (`BreadJS/elnino`) uses the same K1 flow: 14.20 `wk_function_ap` is
 `0x8180` below the wrapper vtable and GOT `setjmp` `0x3e38` is `+0x30` past
 cluster tail `0x3e08`; 14.42 matches (`-0x3e878`, `0x2a68` vs `0x2a38`), and
 libc `memcpy 0x5ad80`/`time 0x64cb0`/`strerror 0x7b5a0` agree.
-Candidate D is proven: runs 14-37 gave `ok=1` (step 2) and `returned=1`
+Candidate D is proven: runs 14-38 gave `ok=1` (step 2) and `returned=1`
 (step 3).
 
 ## 14.42 measured deltas so far
 
-Runs 5, 6, 8, 10, 13 and 14-37 agree on VT deltas.
+Runs 5, 6, 8, 10, 13 and 14-38 agree on VT deltas.
 
 Per-run VT, table, backing, setjmp/longjmp, `K1-CTRL` `max` and total cycles
 are in `analysis/`: `v12-runs.md` (14-18), `v12-runs-2.md` (19-20),
 `v12-runs-3.md` (21-23), `v12-runs-4.md` (24-25), `v12-runs-5.md` (26-27),
 `v12-runs-6.md` (28-29), `v12-runs-7.md` (30-31), `v12-runs-8.md` (32),
 `v12-runs-9.md` (33), `v12-runs-10.md` (34), `v12-runs-11.md` (35),
-`v12-runs-12.md` (36), `v12-runs-13.md` (37+).
-Total cycles (runs 14-37):
-152/152/143/152/158/140/140/146/152/152/140/152/146/152/149/152/146/143/140/146/146/143/152/152; `K1-CTRL` `max`:
-1024/512/1024/1024/1024/512/1024/512/1024/512/1024/1024/1024/1024/1024/1024/512/512/512/1024/1024/1024/1024/1024.
+`v12-runs-12.md` (36), `v12-runs-13.md` (37), `v12-runs-14.md` (38+).
+`K1-CTRL` `max`:
+1024/512/1024/1024/1024/512/1024/512/1024/512/1024/1024/1024/1024/1024/1024/512/512/512/1024/1024/1024/1024/1024/1024.
 
-All twenty-four boots give `K1-CTRL key=4|size=8|opBefore=7|opAfter=6|err=ok` (one
+All twenty-five boots give `K1-CTRL key=4|size=8|opBefore=7|opAfter=6|err=ok` (one
 op per client; `max` is not fixed), step 1
 `arg10=0|c28=0x100|g20ok=1|cfOp=2`, step 1b
 `arg10=0x22|c28=0x100|g78=0|g7c=512|gb0ok=1|g20ok=1|cfOp=2` (`shapeOk=1`),
 `K1-SJ r12=1|q8=0x00009fe10000037f|cw=0x037f|mx=0x9fe1|c28=0x100|cfOp=2`,
 `K1-LJ-POST returned=1|c28=0x100|cfOp=2`, `K1-RESTORE op=7|ok=1`, and
 `K1-RESULT cand=D|callOk=1|sjOk=1|ljTried=1`. `rip - VT = -0x16c175b` and
-`r13 - VT = -0x1c598` in all twenty-four. CF is `0x100027ae80` in runs
-14-17, 19-21, 23-28, 32, 34-37, `0x1000279740` in run 18, and
-`0x100037ee80` in runs 22, 29-31, 33 and 37. Heap offsets follow backing:
+`r13 - VT = -0x1c598` in all twenty-five. CF is `0x100027ae80` in runs
+14-17, 19-21, 23-28, 32, 34-38, `0x1000279740` in run 18, and
+`0x100037ee80` in runs 22, 29-31, 33, 37 and 38. Heap offsets follow backing:
 graph = backing + `0x2000`, `W`/`BUF`/`ARG` = backing +
 `0x2400`/`0x2800`/`0x2900` (`rsp`/`r13` vary per boot). ASLR slides per
-boot pair are in `analysis/v12-runs*.md`; latest: run 37 vs 36 module
-`-0x2e110000`, libc `-0x1a0dc000`; run 37 vs 14 module `-0x1bda0000`,
-libc `-0x22e08000`. Live client: `CLIENT-0` (runs 19, 23, 31, 35),
+boot pair are in `analysis/v12-runs*.md`; latest: run 38 vs 37 module
+`+0xcf48000`, libc `+0xf438000`; run 38 vs 14 module `-0xee58000`,
+libc `-0x139d0000`. Live client: `CLIENT-0` (runs 19, 23, 31, 35, 38),
 `CLIENT-1` (runs 17, 20, 21, 26, 27, 28, 30, 32), `CLIENT-2` (runs 18,
 22, 24, 25, 29, 33, 34, 36, 37); `CLIENT-PICK` gives `delta=0xccb60|tableOk=1`.
 
@@ -241,20 +241,20 @@ libc `-0x22e08000`. Live client: `CLIENT-0` (runs 19, 23, 31, 35),
 | callable table candidate (`functionAP - 0x8180`) | `-0x3e878` |
 | callable table slots 0 / 1 / 2 | `-0x31971c8` / `-0x30dbdf8` / `-0x29a9078` |
 
-GOT scan: runs 23/24/26/28-31/33/35-37 found the 31-entry cluster (span
+GOT scan: runs 23/24/26/28-31/33/35-38 found the 31-entry cluster (span
 `0x478e0`, as 14.20) at VT slots `0x1d2930..0x1d2a38`;
 runs 25/27 list only the 34-entry one (span `0x2c3a0`, slots
-`0x1d2ac0..0x1d2bc8`, first `0x1d2b88`); runs 26/28/29/31-33/35-37 list
+`0x1d2ac0..0x1d2bc8`, first `0x1d2b88`); runs 26/28/29/31-33/35-38 list
 both, run 30 only the 31-entry one. Run 34 lists neither (31-entry-image
 pointers; module-like, not proven). Runs 30/31/33/37
 have `noise=0`: the window `[VT-0x7a00000, VT+0x1400000)` covers
 `0x8000000xx` (run 33); runs 32,
-34-36 miss them, so `noise=144`. `ext` varies with ASLR (1360 run 32,
-1317 run 34, 1242 run 35, 1159 run 36, 1237 run 37, 1240 run 33). Slots
+34-36, 38 miss them, so `noise=144`. `ext` varies with ASLR (1360 run 32,
+1317 run 34, 1242 run 35, 1159 run 36, 1237 run 37, 1240 run 33, 968 run 38). Slots
 `0x1d2950`/`0x1d2970` (14.20 errno/strerror guesses) hold 31-entry-image
 pointers. The 31-entry, 34-entry, 142-entry (`lj` slot `0x1d2828`) and
 libc clusters slide apart. `moduleLike+ext`: 85243 in runs 30/32/33,
-85238 in run 37, 85242 in runs 24/25/27/28/31/34-36, 85241 in run 29,
+85238 in run 37, 85242 in runs 24/25/27/28/31/34-36/38, 85241 in run 29,
 85239 in run 26.
 GOT base delta `0x1d0000` puts the 31-entry cluster at GOT+`0x2930..0x2a38`;
 setjmp slot `0x3e38` reads 0, so the probe searches the GOT.
@@ -264,12 +264,12 @@ setjmp slot `0x3e38` reads 0, so the probe searches the GOT.
 Probe v6 ran on two boots (libc base `0x800808000` / `0x80e888000`); the
 cluster, bands and 10 libc-band `0x50` pairs agree (`analysis/got-runs.md`).
 Candidate D (`setjmp` libc+`0x5de20` @ GOT+`0x2a68`, `longjmp` libc+`0x5de70`
-@ GOT+`0x2a40`) is the pair probe v12 tested; it works (runs 14-37).
+@ GOT+`0x2a40`) is the pair probe v12 tested; it works (runs 14-38).
 Candidate E hi is `strerror`.
 
 ## Risks and limits
 
-- **Runs 5-8 and 14-37 passed restoration** (`ok=1`, `op=7`).
+- **Runs 5-8 and 14-38 passed restoration** (`ok=1`, `op=7`).
   Runs 9-13 died in a trigger (stage vtable copies; v11 relay step).
 - **FontRanges entry may be patched.** If 14.42 patched the reentrancy bug,
   Stage 1/2 stops with `MEASURE-ABORT stage1-no-leak` or `stage2-no-OOB`.
@@ -277,7 +277,7 @@ Candidate E hi is `strerror`.
   cannot be measured here. The libkernel syscall gadget can still come from
   the lowest libkernel import pointer plus 7, as in 14.20.
 - **GOT base is a candidate.** `0x1d0000` comes from the libkernel cluster.
-- **Candidate D and the callable table worked in runs 14-37 (24 boots).**
+- **Candidate D and the callable table worked in runs 14-38 (25 boots).**
   The other nine libc-band pairs are untested (`0x50` apart; change
   `K1_CANDIDATE_INDEX` in `src/measure/k1-fixture-v7.js`). A wrong table or
   pair can kill the WebProcess; the last sync mark names the step.
@@ -285,11 +285,11 @@ Candidate E hi is `strerror`.
 
 ## Next steps after the log
 
-1. **Done in runs 14-37 (v12, 24 boots).** The K1 trigger, callable
+1. **Done in runs 14-38 (v12, 25 boots).** The K1 trigger, callable
    table, candidate D `setjmp`/`longjmp` and CF+`0x58` restore are proven
    on 14.42; v12 needs no code change.
 2. Fill `src/firmware/offsets/14.42.js` with the VT-anchored deltas (runs
-   5-37 agree). Keep `calibrated: false` until the base and remaining
+   5-38 agree). Keep `calibrated: false` until the base and remaining
    values are confirmed.
 3. Get 14.42 WebKit gadget RVAs from a readable image or other code-pointer
    source (`.text` is execute-only).
