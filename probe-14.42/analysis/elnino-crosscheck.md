@@ -18,8 +18,8 @@ Read-only comparison; no 14.42 value is assumed from it.
   `111%`); `triggerK1(bufAddr, fnAddr)` is one helper so setjmp and longjmp
   calls share the same JS/C stack depth.
 - The `jmp_buf` is a separate stage area (`JMPBUF_ORIG = 0x3000`, 0xc8 bytes),
-  not the wrapper. FreeBSD amd64 layout: `+0x00` rip, `+0x08` rbx, `+0x10` rsp,
-  `+0x18` rbp, `+0x20..+0x38` r12..r15, `+0x40` fpucw, `+0x44` mxcsr,
+  not the wrapper. FreeBSD amd64 layout: `+0x00` rip, `+0x08` rbx, `+0x10`
+  rsp, `+0x18` rbp, `+0x20..+0x38` r12..r15, `+0x40` fpucw, `+0x44` mxcsr,
   `+0x48..` sigset.
 
 ## Offsets relative to VT (14.20 reference)
