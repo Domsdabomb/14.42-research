@@ -26,8 +26,8 @@ first text read).
 outside the dump window, all `0x50` pairs, the `0x50` partners of `0x2828`,
 value clusters). `k1-test-v8.js` overrides `fr_sync_cycle` (captures the
 cycle-5 target FontFace) and `fr_scan_got` (v6 scan, then the K1 test).
-`k1-test-v7.js` stays in the repo but is not loaded. No 14.42 calibration is
-committed yet. All placeholders stay `calibrated: false`.
+`k1-test-v7.js` is not loaded. No 14.42 calibration is committed yet. All
+placeholders stay `calibrated: false`.
 
 This bundle uses the same `CSSSegmentedFontFace::fontRanges()` UAF entry as
 PR #415 (`payloads/14.20-full`), but stops after calibration values and one
@@ -135,6 +135,7 @@ probe-14.42/
   analysis/analyze.py                 run 5 GOT dump analyzer
   analysis/elnino-crosscheck.md       elnino K1 / GOT / libc comparison
   analysis/got-runs.md                run 5/6 GOT table + 10 pairs
+  analysis/v12-runs.md                probe v12 runs 14-18 details
   LICENSE                 MIT (14.20 full chain)
 ```
 
@@ -223,7 +224,7 @@ op per client; `max` is not fixed), step 1
 `r13 - VT = -0x1c598` in all five. CF is `0x100027ae80` in runs 14-17 and
 `0x1000279740` in run 18. Heap offsets follow backing: graph = backing +
 `0x2000`, `W`/`BUF`/`ARG` = backing + `0x2400`/`0x2800`/`0x2900` (`rsp`
-and `r13` vary per boot; see `analysis/elnino-crosscheck.md`).
+and `r13` vary per boot; see `analysis/v12-runs.md`).
 ASLR slides: run 15 vs 14 module `-0x8f98000`, libc `+0x13280000`; run 16
 vs 15 module `+0x17d9c000`, libc `-0x250c8000`; run 17 vs 16 module
 `+0x73c4000`, libc `+0x3a58000`; run 18 vs 17 module `-0x5d68000`, libc
@@ -270,10 +271,8 @@ Candidate E hi is `strerror`.
 - **Candidate D and the callable table worked in runs 14-18 (five boots).**
   The other nine libc-band pairs are untested (`0x50` apart; change
   `K1_CANDIDATE_INDEX` in `src/measure/k1-fixture-v7.js`). A wrong table or
-  pair can kill the WebProcess; the last `K1-SYNC-*`/`K1-POST-*` mark names
-  the step.
-- **WebProcess is one-shot.** Close and reopen the User's Guide page for a
-  new run.
+  pair can kill the WebProcess; the last sync mark names the step.
+- **WebProcess is one-shot.** Reopen the User's Guide page for a new run.
 
 ## Next steps after the log
 
