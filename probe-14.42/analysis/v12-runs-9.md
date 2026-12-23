@@ -1,11 +1,12 @@
-# Probe v12 runs on 14.42 (runs 33+)
+# Probe v12 runs on 14.42 (run 33)
 
-Detailed logs for probe v12, run 33 onward. Runs 14-18 are in
+Detailed logs for probe v12, run 33. Runs 14-18 are in
 `v12-runs.md`, runs 19-20 in `v12-runs-2.md`, runs 21-23 in
 `v12-runs-3.md`, runs 24-25 in `v12-runs-4.md`, runs 26-27 in
 `v12-runs-5.md`, runs 28-29 in `v12-runs-6.md`, runs 30-31 in
-`v12-runs-7.md`, run 32 in `v12-runs-8.md`; reference material and the
-summary are in `elnino-crosscheck.md`.
+`v12-runs-7.md`, run 32 in `v12-runs-8.md`, runs 34+ in
+`v12-runs-10.md`; reference material and the summary are in
+`elnino-crosscheck.md`.
 
 ## Run 33 (probe v12, twentieth boot): twentieth confirmation
 
@@ -158,5 +159,4 @@ Cross-boot check against runs 14-32:
   not libc errno/strerror; `sj`/`req`/`memcpy` at `0x3e38`/`0x46f8`/
   `0x4fd0` read 0. The 24 logged `GOT-CL` clusters sum to 1237; the
   remaining 3 external entries are the unlogged `0x880bf5900`/
-  `0x880c03e40`/`0x880c0a2a0` cluster (slots `0x1f72a8`/`0x1f7580`/
-  `0x1f72d0`), so 1237 + 3 = 1240 = `ext`.
+  `0x880c03e40`/`0x880c0a2a0` cluster (slots `0x1f72a8`/`0x1f7580`/`0x1f72d0`), so 1237 + 3 = 1240 = `ext`.
