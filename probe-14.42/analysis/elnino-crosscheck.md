@@ -105,15 +105,15 @@ These facts support candidate D. They do not prove it: step 2 must give
   (`candTable = VT - 0x3e878`); probe v12 does the same and adds the
   empty-observer-set step.
 
-## Probe v12 runs 14-18 (14.42): five-boot confirmation
+## Probe v12 runs 14-19 (14.42): six-boot confirmation
 
-Five boots confirm the K1 trigger path, the callable table and candidate D on
-14.42 (`VERDICT MEASURE_OK`, total cycles 152/152/143/152/158). All VT-anchored
+Six boots confirm the K1 trigger path, the callable table and candidate D on
+14.42 (`VERDICT MEASURE_OK`, total cycles 152/152/143/152/158/140). All VT-anchored
 deltas agree: `clientAP +0xccde8`, fake client vtable `+0xccb60`,
 `functionAP -0x366f8`, `candTable -0x3e878`, `stub -0x31971c8`,
 `s4 -0x16bebf8`, `s6 -0x28d9758`, `s7 -0x16beb08`; `rip - VT = -0x16c175b`,
 `r13 - VT = -0x1c598`; `cw=0x037f`, `mx=0x9fe1`, `returned=1`, restore `ok=1`.
-Per-run details: `analysis/v12-runs.md`.
+Per-run details: `analysis/v12-runs.md` and `analysis/v12-runs-2.md`.
 
 `calibrated: false` stays until the offset table is filled and the base
 convention is settled.
