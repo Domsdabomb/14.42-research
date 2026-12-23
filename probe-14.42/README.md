@@ -4,27 +4,26 @@ Status: **measurement probe only. Not calibrated yet (`calibrated: false`).**
 Forty-three 14.42 console runs are done. Runs 5/6 completed Stage 1/2, the
 object-graph walk and the 1 MiB GOT scan (`VERDICT MEASURE_OK cycles=71`).
 Runs 7-13 (v7-v11) ported the K1 trigger. Runs 14-43
-(v12, 30 boots) passed all steps (`VERDICT MEASURE_OK`, cycles
-152/152/143/152/158/140/140/146/152/152/140/152/146/152/149/152/146/143/140/146/146/143/152/152/152/149/152/152/152/140): the empty-observer step survived, the callable step hit
+(v12, 30 boots) passed all steps (`VERDICT MEASURE_OK`, cycles 140-158):
+the empty-observer step survived, the callable step hit
 (`arg10=0x22`), and candidate D `setjmp`/`longjmp` worked (`sjOk=1`,
 `cw=0x037f`, `mx=0x9fe1`, `returned=1`, `ljTried=1`); CF+`0x58` was
 restored (`ok=1`).
+Runs 44+ use probe v13: step 4 tests `setjmp+0x1b` as G1 and a new scan
+looks for a `setcontext` pointer in the readable GOT (not run yet).
 
-History: runs 8-10 died with stage vtable copies
-(`WeakHashSet::forEach` ref adds 1 at `graph+0xb0`, preset `W-1`).
-Runs 11/12 (v10) survived `contains`, missed the callable
-(`arg10=0x21`). Run 13 (v11) died after `K1-SYNC-1` (stage vtable at
-`W+0` likely; not proven). Probe v12 uses the elnino
-callable table (`VT - 0x3e878`) and adds the empty-observer step.
+History: runs 8-10 died with stage vtable copies; runs 11/12 (v10) missed
+the callable; run 13 (v11) died after `K1-SYNC-1`; v12 uses the elnino
+callable table (`VT - 0x3e878`).
 
 Text scan is disabled (`.text` is execute-only; runs 3/4 died on the first
 text read).
 `src/main.js` loads `core.js`, the firmware tables, `fontseg-1442.js`,
-`got-scan-v6.js`, `k1-fixture-v7.js`, `k1-locate-v7.js`, `k1-diag-v8.js`,
-`k1-test-v8.js`. `got-scan-v6.js` replaces `fr_scan_got()` (external entries
-outside the dump window, all `0x50` pairs, the `0x50` partners of `0x2828`,
-value clusters). `k1-test-v8.js` overrides `fr_sync_cycle` (captures the
-cycle-5 target FontFace) and `fr_scan_got` (v6 scan, then the K1 test).
+`got-scan-v6.js`, `setctx-scan-v1.js`, `k1-fixture-v7.js`, `k1-locate-v7.js`,
+`k1-diag-v9.js`, `k1-test-v9.js` (the v8 files are not loaded).
+`k1-test-v9.js` overrides `fr_sync_cycle` (captures the cycle-5 target
+FontFace) and `fr_scan_got` (v6 scan, `setcontext` scan, K1 test with
+step 4).
 
 This bundle uses the same `CSSSegmentedFontFace::fontRanges()` UAF entry as
 PR #415 (`payloads/14.20-full`), but stops after calibration values and one
@@ -49,7 +48,7 @@ setjmp/longjmp test. It does **not** run the 14.20 native chain (needs
    delta `0x1d0000`), out-of-range entries, `0x50` pairs.
 5. **No text scan.** `.text` reads fault and kill the WebProcess; the probe
    logs `MEASURE-TEXT-SKIP` and finishes the scan at about 71 cycles.
-6. **K1 trigger test (probe v12, files `k1-diag-v8.js`/`k1-test-v8.js`).**
+6. **K1 trigger test (probe v13, files `k1-diag-v9.js`/`k1-test-v9.js`).**
    On top of v6: reads candidate D slots, builds the `0x20000`
    stage buffer (14.20 TTF, signature `0x300`, nonce `0x2d0`), adds the stage
    and target FontFaces to `font_sets[1]`, locates the stage backing through
@@ -65,37 +64,39 @@ setjmp/longjmp test. It does **not** run the 14.20 native chain (needs
    `WeakPtrImpl` at `g+0x80`, `m_ptr` = fake client `g+0x18`). Hypothesis
    (not proven): 14.42 `iterateClients` checks `clients.contains(client)`
    (one op; fails on a null factory). `k1_exec` calls `k1_do_fire` at one
-   call site for steps 1-3. All steps use trigger `sa` (`sizeAdjust`
+   call site for steps 1-4. All steps use trigger `sa` (`sizeAdjust`
    `'110%'`/`'111%'`).
    - Step 0 `MEASURE-K1-CTRL` (before the graph is wired): real client
      table header `key`/`size`, `opBefore`/`maxBefore`, `opAfter`/`maxAfter`;
      `opAfter=2*key` = one extra op per client, `1*key` = loop `++` only.
-   - Step 1 `MEASURE-K1-EMPTY-OBS`: graph as above, but the fake observer
-     set (client+`0x58` = `graph+0x70`) is emptied (table word `0`), so
-     `fontPropertyChanged` runs `m_cache.clear()` and `forEach` on an empty
-     set and returns with no callable call. Logs `arg10` (0), `c28`, `g20ok`,
-     `cfOp`/`cfMax` (`2`/`1024` if the fake walk ran). `K1-POST-1`
-     means `contains` and the callback entry are safe (runs 14-43:
-     `K1-POST-1`, `arg10=0|c28=0x100|g20ok=1|cfOp=2`; `cfMax` follows
-     `K1-CTRL` `max`).
-   - Step 1b `MEASURE-K1-CALLABLE-TABLE`/`-CALLABLE`: runs after step 1.
-     Requires the callable table at `VT - 0x3e878` to have
-     slot0 = stub and slot2 = `VT - 0x29a9078`; a mismatch aborts it
-     before any trigger. `W+8` = fake object at `g+0x900`
-     (`+0x10` = `0x21`), `W+0x10` = client `ref`: slot2 calls `ref(W+8)`;
-     `arg10` `0x22` = table and wrapper layout work. Logs `g78`/`g7c` (stay
-     `0`/`512`), `gb0ok`, `g20ok`. A miss logs `MEASURE-K1-SKIP`.
-     Runs 14-43: `shapeOk=1` and `arg10=0x22` (hit).
-   - Step 2 `MEASURE-K1-SJ` (if step 1b hits): `W+8` = `jmp_buf` at
-     `g+0x800`, `W+0x10` = candidate `setjmp`; `setjmp(W+8)` writes the
-     FreeBSD jmp_buf (`+0` rip, `+8` rbx, `+0x10` rsp, `+0x18` rbp,
-     `+0x20..+0x38` r12..r15, `+0x40` cw, `+0x44` mxcsr). `ok=1` if rip is
-     module-like, rsp/mxcsr nonzero, cw `0x037f` or `0x0340..`. Runs 14-43:
-     `ok=1`, `cw=0x037f`, `mx=0x9fe1`, `rip=VT-0x16c175b` (`rsp` varies per boot).
-   - Step 3 `MEASURE-K1-LJ-PRE`/`-LJ-POST` (if step 2 gives `ok=1`): `W+8`
-     = same `jmp_buf`, `W+0x10` = candidate `longjmp`; `returned=1` means
-     `longjmp` resumed the step-2 context and the setter returned to JS
-     (runs 14-43).
+   - Step 1 `MEASURE-K1-EMPTY-OBS`: the fake observer set (client+`0x58` =
+     `graph+0x70`) is emptied (table word `0`), so `fontPropertyChanged`
+     runs `m_cache.clear()` and `forEach` on an empty set, no callable call.
+     Runs 14-43: `arg10=0|c28=0x100|g20ok=1|cfOp=2`.
+   - Step 1b `MEASURE-K1-CALLABLE-TABLE`/`-CALLABLE`: gates the callable
+     table at `VT - 0x3e878` (slot0 = stub, slot2 = `VT - 0x29a9078`).
+     `W+8` = fake object at `g+0x900` (`+0x10` = `0x21`), `W+0x10` =
+     client `ref`; `arg10=0x22` = table and wrapper work. Runs 14-43:
+     `shapeOk=1`, `arg10=0x22`; a miss logs `MEASURE-K1-SKIP`.
+   - Step 2 `MEASURE-K1-SJ`: `W+8` = `jmp_buf` at `g+0x800`, `W+0x10` =
+     candidate `setjmp`; writes the FreeBSD jmp_buf (`+0` rip, `+8` rbx,
+     `+0x10` rsp, `+0x18` rbp, `+0x20..+0x38` r12..r15, `+0x40` cw, `+0x44`
+     mxcsr). Runs 14-43: `ok=1`, `cw=0x037f`, `mx=0x9fe1`,
+     `rip=VT-0x16c175b`.
+   - Step 3 `MEASURE-K1-LJ-PRE`/`-LJ-POST`: `W+8` = same `jmp_buf`,
+     `W+0x10` = candidate `longjmp`; `returned=1` = `longjmp` resumed the
+     step-2 context and the setter returned to JS (runs 14-43).
+   - Step 4 `MEASURE-K1-G1-PRE`/`-G1` (v13): `J1` at stage `g+0xa00` is a
+     copy of the step-2 jmp_buf with `RIP = setjmp+0x1b` (G1) and `RSP =
+     savedRsp-0x10`, pre-written at `savedRsp-8`; candidate D `longjmp` is
+     called with `W+8 = J1`. If `setjmp+0x1b` is G1, G1 pops `rdi = J1`,
+     saves a jmp_buf at J1 and returns to `savedRip` (setter returns,
+     `returned=1`, `q0=savedRip`, `q2=savedRsp`, `cw=0x037f`, `ok=1`).
+     `K1-SYNC-4` is sent before and `K1-POST-4` + `MEASURE-K1-G1` after.
+   - `setcontext` scan (`MEASURE-SC-LK/NEAR/PRED/LOW-*`) runs on the v6 GOT
+     window before the K1 steps (no new redirect): libkernel cluster, near
+     pointers, low-12 hits, and 14.40-shape predictions anchored at the
+     cluster first (hypotheses; the 14.42 cluster low-12 set differs).
    - Sync-XHR marks `K1-SYNC-*`/`K1-POST-*` go to
      `/beacon/<tag>` before and after each trigger; the last mark stays in
      the host log on a crash.
@@ -120,14 +121,18 @@ probe-14.42/
   src/firmware/calibration/14.42.js   placeholders, calibrated:false
   src/measure/fontseg-1442.js         Stage 1/2 + measuring
   src/measure/got-scan-v6.js          v6 fr_scan_got() override
+  src/measure/setctx-scan-v1.js       probe v13 setcontext GOT scan
   src/measure/k1-fixture-v7.js        probe v7 K1 fixtures, 10 pairs
   src/measure/k1-locate-v7.js         probe v7/v11 K1 helpers, graph, locate
   src/measure/k1-test-v7.js           probe v7 test (not loaded)
-  src/measure/k1-diag-v8.js           probe v12 attr probe, sync marks, steps
-  src/measure/k1-test-v8.js           probe v12 control, steps, candidate D
+  src/measure/k1-diag-v8.js           probe v12 diag (not loaded in v13)
+  src/measure/k1-test-v8.js           probe v12 test (not loaded in v13)
+  src/measure/k1-diag-v9.js           probe v13 attr probe, sync marks, steps 1-4
+  src/measure/k1-test-v9.js           probe v13 control, steps 1-4, candidate D
   analysis/analyze.py                 run 5 GOT dump analyzer
   analysis/elnino-crosscheck.md       elnino K1/GOT/libc comparison
   analysis/got-runs.md                run 5/6 GOT table, 10 pairs
+  analysis/v13-g1-setcontext-plan.md  probe v13 plan, G1 test, no-.text route
   analysis/v12-runs.md                runs 14-18 details
   analysis/v12-runs-2.md              runs 19-20 details
   analysis/v12-runs-3.md              runs 21-23 details
@@ -188,8 +193,10 @@ to `probe-14.42/beacons.log`; send `beacons.log` back. `host.py` creates
 | `MEASURE-K1-CALLABLE-TABLE`, `K1-SYNC-1B`, `K1-POST-1B`, `MEASURE-K1-CALLABLE` | Callable table candidate: `s0`, `s1`, `s2`, `expect2`, `shapeOk`; step 1b call `ref(W+8)`: `arg10` (`0x22` = table and wrapper work), `c28`, `g78`/`g7c`, `gb0ok`, `g20ok`, `cfOp`/`cfMax`, `err`. |
 | `K1-SYNC-2`, `K1-POST-2`, `MEASURE-K1-SJ` | setjmp: `buf`, `rip`, `rbx`, `rsp`, `rbp`, `r12`..`r15`, `q8`, `cw`, `mx`, `c28`, `cfOp`/`cfMax`, `ok`, `err`. |
 | `MEASURE-K1-LJ-PRE`, `K1-SYNC-3`, `K1-POST-3`, `MEASURE-K1-LJ-POST` | longjmp: `lj`, `buf`, saved `rip`/`rsp`, then `returned=1`, `c28`, `cfOp`/`cfMax`, `err`. |
+| `MEASURE-K1-G1-PRE`, `K1-SYNC-4`, `K1-POST-4`, `MEASURE-K1-G1` | Step 4 G1 test: `lj`, `g1`, `buf`, `sjRip`, `sjRsp`, `fakeRsp`; then `returned=1`, `q0..q8`, `cw`, `mx`, `wantRip`, `wantRsp`, `ok` (`1` = G1), `c28`, `cfOp`/`cfMax`, `err`. |
+| `MEASURE-SC-LK`, `-NEAR-*`, `-PRED`, `-LOW-*`, `-ABORT` | `setcontext` GOT scan: cluster + `syscallCand`, near pointers, 14.40-shape predictions and GOT slots (`none`), low-12 hits; scan error. |
 | `MEASURE-K1-SKIP` | Step 1b miss (`reason=callable_not_ok`) or setjmp `ok=0` (`reason=setjmp_not_ok`). |
-| `MEASURE-K1-RESULT`, `-ABORT`, `MEASURE-DONE`, `VERDICT` | Final K1 summary (`callOk`, `sjOk`, `rip`, `rsp`, `cw`, `mx`, `ljTried`); failed step; final cycles/result. |
+| `MEASURE-K1-RESULT`, `-ABORT`, `MEASURE-DONE`, `VERDICT` | Final K1 summary (`callOk`, `sjOk`, `rip`, `rsp`, `cw`, `mx`, `ljTried`, `g1Tried`, `g1Ok`); failed step; final cycles/result. |
 
 ## 14.20 reference deltas
 
@@ -209,32 +216,22 @@ Candidate D is proven: runs 14-43 gave `ok=1` (step 2) and `returned=1`
 
 Runs 5/6/8/10/13 and 14-43 agree on VT deltas.
 
-Per-run VT, table, backing, setjmp/longjmp, `K1-CTRL` `max` and total cycles
-are in `analysis/`: `v12-runs.md` (14-18), `v12-runs-2.md` (19-20),
-`v12-runs-3.md` (21-23), `v12-runs-4.md` (24-25), `v12-runs-5.md` (26-27),
-`v12-runs-6.md` (28-29), `v12-runs-7.md` (30-31), `v12-runs-8.md` (32),
-`v12-runs-9.md` (33), `v12-runs-10.md` (34), `v12-runs-11.md` (35),
-`v12-runs-12.md` (36), `v12-runs-13.md` (37), `v12-runs-14.md` (38), `v12-runs-15.md` (39), `v12-runs-16.md` (40), `v12-runs-17.md` (41), `v12-runs-18.md` (42), `v12-runs-19.md` (43+).
-`K1-CTRL` `max`:
-1024/512/1024/1024/1024/512/1024/512/1024/512/1024/1024/1024/1024/1024/1024/512/512/512/1024/1024/1024/1024/1024/1024/1024/1024/1024/1024.
+Per-run details are in `analysis/v12-runs*.md` (runs 14-43). `K1-CTRL`
+`max` is 1024 or 512 (varies per boot).
 
-All thirty boots give `K1-CTRL key=4|size=8|opBefore=7|opAfter=6|err=ok` (one
-op per client; `max` varies), step 1
-`arg10=0|c28=0x100|g20ok=1|cfOp=2`, step 1b
-`arg10=0x22|c28=0x100|g78=0|g7c=512|gb0ok=1|g20ok=1|cfOp=2` (`shapeOk=1`),
-`K1-SJ r12=1|q8=0x00009fe10000037f|cw=0x037f|mx=0x9fe1|c28=0x100|cfOp=2`,
-`K1-LJ-POST returned=1|c28=0x100|cfOp=2`, `K1-RESTORE op=7|ok=1`, and
-`K1-RESULT cand=D|callOk=1|sjOk=1|ljTried=1`. `rip - VT = -0x16c175b` and
-`r13 - VT = -0x1c598` in all thirty. CF is `0x100027ae80` in runs
-14-17, 19-21, 23-28, 32, 34-36, 40-42, `0x100027b600` in run 43,
-`0x1000279740` in run 18, and `0x100037ee80` in runs 22, 29-31, 33, 37-39. Heap offsets follow backing:
-graph = backing + `0x2000`, `W`/`BUF`/`ARG` = backing +
-`0x2400`/`0x2800`/`0x2900` (`rsp`/`r13` vary per boot). ASLR slides per
-boot pair are in `analysis/v12-runs*.md`; latest: run 43 vs 42 module
-`+0x9810000`, libc `+0x103f8000`; run 43 vs 14 module `-0x9638000`,
-libc `-0x1b220000`. Live client: `CLIENT-0` (runs 19, 23, 31, 35, 38, 39),
-`CLIENT-1` (runs 17, 20, 21, 26, 27, 28, 30, 32, 43), `CLIENT-2` (runs 18,
-22, 24, 25, 29, 33, 34, 36, 37, 40, 41, 42); `CLIENT-PICK` gives `delta=0xccb60|tableOk=1`.
+All thirty boots give `K1-CTRL key=4|size=8|opBefore=7|opAfter=6|err=ok`,
+step 1 `arg10=0|c28=0x100|g20ok=1|cfOp=2`, step 1b
+`arg10=0x22|g78=0|g7c=512|gb0ok=1|g20ok=1|cfOp=2`, `K1-SJ r12=1|q8=
+0x00009fe10000037f|cw=0x037f|mx=0x9fe1`, `K1-LJ-POST returned=1`,
+`K1-RESTORE op=7|ok=1`, `K1-RESULT cand=D|callOk=1|sjOk=1|ljTried=1`,
+`rip - VT = -0x16c175b`, `r13 - VT = -0x1c598`. Heap offsets follow
+backing: graph = backing + `0x2000`, `W`/`BUF`/`ARG` = backing +
+`0x2400`/`0x2800`/`0x2900` (`rsp`/`rbx` vary per boot). CF is
+`0x100027ae80` in most runs, `0x100027b600` in run 43, `0x1000279740`
+in run 18, `0x100037ee80` in runs 22/29-31/33/37-39. Latest ASLR
+slides: run 43 vs 42 module `+0x9810000`, libc `+0x103f8000`; the live
+client is `CLIENT-0/1/2` (all seen); `CLIENT-PICK` gives
+`delta=0xccb60|tableOk=1`.
 
 | Field | 14.42 delta from VT |
 |---|---|
@@ -246,31 +243,25 @@ libc `-0x1b220000`. Live client: `CLIENT-0` (runs 19, 23, 31, 35, 38, 39),
 | callable table candidate (`functionAP - 0x8180`) | `-0x3e878` |
 | callable table slots 0 / 1 / 2 | `-0x31971c8` / `-0x30dbdf8` / `-0x29a9078` |
 
-GOT scan: runs 23/24/26/28-31/33/35-40/42-43 found the 31-entry cluster
-(span `0x478e0`, as 14.20) at VT slots `0x1d2930..0x1d2a38`;
-runs 25/27 list only the 34-entry one (span `0x2c3a0`, slots
-`0x1d2ac0..0x1d2bc8`, first `0x1d2b88`); runs 26/28/29/31-33/35-40/42-43 list
-both, run 30 only the 31-entry one. Run 34 lists neither (31-entry-image
-pointers; module-like, not proven). Runs 30/31/33/37
-have `noise=0`: the window `[VT-0x7a00000, VT+0x1400000)` covers
-`0x8000000xx` (run 33); runs 32,
-34-36, 38-43 miss them, so `noise=144`. `ext` varies with ASLR (968 run 38,
-1374 run 39, 1219 run 40, 1293 run 41, 1369 run 42, 1159 run 43). Run 42 hit the cluster cap. Slots
-`0x1d2950`/`0x1d2970` (14.20 errno/strerror guesses) hold 31-entry-image
-pointers. The 31-entry, 34-entry, 142-entry (`lj` slot `0x1d2828`) and
-libc clusters slide apart. `moduleLike+ext`: 85243 in runs 30/32/33,
-85238 in run 37, 85244 in run 43, 85242 in runs
-24/25/27/28/31/34-36/38-42, 85241 in run 29, 85239 in run 26.
-GOT base delta `0x1d0000` puts the 31-entry cluster at GOT+`0x2930..0x2a38`;
-setjmp slot `0x3e38` reads 0, so the probe searches the GOT.
+GOT scan: the 31-entry cluster (span `0x478e0`, as 14.20) sits at VT slots
+`0x1d2930..0x1d2a38` (found in runs 23/24/26/28-31/33/35-40/42-43; the
+34-entry `0x2c3a0` cluster is also listed in most; run 42 hit the cluster
+cap; run 34 lists neither). Slots `0x1d2950`/`0x1d2970` hold 31-entry-image
+pointers; the 31-entry, 34-entry, 142-entry (`lj` slot `0x1d2828`) and
+libc clusters slide apart. `ext` varies with ASLR (968 run 38, 1374 run
+39, 1219 run 40, 1293 run 41, 1369 run 42, 1159 run 43); `noise=144`
+except runs 30/31/33/37 (`0`). GOT base delta `0x1d0000` puts the cluster
+at GOT+`0x2930..0x2a38`; setjmp slot `0x3e38` reads 0, so the probe
+searches the GOT.
 
 ## Run 5 and run 6 GOT facts (14.42)
 
 Probe v6 ran on two boots (libc base `0x800808000` / `0x80e888000`); the
 cluster, bands and 10 libc-band `0x50` pairs agree (`analysis/got-runs.md`).
 Candidate D (`setjmp` libc+`0x5de20` @ GOT+`0x2a68`, `longjmp` libc+`0x5de70`
-@ GOT+`0x2a40`) is the pair probe v12 tested; it works (runs 14-43).
-Candidate E hi is `strerror`.
+@ GOT+`0x2a40`) works (runs 14-43). Candidate E hi is `strerror`. The
+14.40 libkernel RVAs (`getpid 0x1ba50`, `errno 0xf890`, `setcontext
+0x1c9c0`, `sigreturn 0x1cfd0`) are hypotheses in the v13 scan.
 
 ## Risks and limits
 
@@ -278,9 +269,9 @@ Candidate E hi is `strerror`.
   Runs 9-13 died in a trigger (stage vtable copies; v11 relay step).
 - **FontRanges entry may be patched.** If 14.42 patched the reentrancy bug,
   Stage 1/2 stops with `MEASURE-ABORT stage1-no-leak` or `stage2-no-OOB`.
-- **Text is execute-only.** `.text` reads kill the WebProcess, so gadget RVAs
-  cannot be measured here. The libkernel syscall gadget can still come from
-  the lowest libkernel import pointer plus 7, as in 14.20.
+- **Text is execute-only.** `.text` reads kill the WebProcess, so gadget
+  RVAs cannot be measured here. The libkernel syscall gadget is
+  `lowest libkernel import + 7` (as in 14.20; unproven on 14.42).
 - **GOT base is a candidate.** `0x1d0000` comes from the libkernel cluster.
 - **Candidate D and the callable table worked in runs 14-43 (30 boots).**
   The other nine libc-band pairs are untested (`0x50` apart; change
@@ -292,11 +283,16 @@ Candidate E hi is `strerror`.
 
 1. **Done in runs 14-43 (v12, 30 boots).** The K1 trigger, callable
    table, candidate D `setjmp`/`longjmp` and CF+`0x58` restore are proven
-   on 14.42; v12 needs no code change.
-2. Fill `src/firmware/offsets/14.42.js` with the VT-anchored deltas (runs
+   on 14.42.
+2. **Probe v13 (runs 44+).** Read `K1-SYNC-4`/`MEASURE-K1-G1` (`ok=1` =
+   `setjmp+0x1b` behaves like G1) and `MEASURE-SC-*` (`setcontext` GOT
+   scan). Plan and route: `analysis/v13-g1-setcontext-plan.md`.
+3. Fill `src/firmware/offsets/14.42.js` with the VT-anchored deltas (runs
    5-43 agree). Keep `calibrated: false` until the base and remaining
    values are confirmed.
-3. Get 14.42 WebKit gadget RVAs from a readable image or other code-pointer
-   source (`.text` is execute-only).
-4. Port the 14.20 native stage (`boot.fast.js`) to the VT-anchor convention,
+4. Get 14.42 WebKit gadget RVAs from a readable image or other code-pointer
+   source (`.text` is execute-only), or use the G1/setcontext route that
+   skips WebKit `.text` gadgets (needs a setcontext address and a
+   libkernel syscall anchor).
+5. Port the 14.20 native stage (`boot.fast.js`) to the VT-anchor convention,
    then to 14.42 kernel offsets.
