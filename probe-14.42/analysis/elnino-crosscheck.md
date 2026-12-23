@@ -264,6 +264,80 @@ Cross-boot check against runs 14/15:
   `MEASURE-GOT-EXTREST real=2|noise=144` (real=4 in run 15). The state
   values and deltas do not change.
 
-Three boots now confirm the K1 trigger path, the callable table and candidate D
+## Run 17 (probe v12, fourth boot): fourth confirmation
+
+- rid `f1442-mxzlpefs-9yrg3i`, `MEASURE-DONE cycles=152/256|beacons=346`.
+- VT `0x8364d0de8`; CF `0x100027ae80`; table `0x100088c290`; set
+  `0x10001ec7f8`; face `0x1002fe8600`; `K1-LOCATE backing=0x10003a8000|
+  vecSize=2|nonce=1`; graph `0x10003aa000`; `W`/`BUF`/`ARG`
+  `0x10003aa400`/`a800`/`a900`.
+- Client bucket order differs this boot: `CLIENT-0` is the dead client
+  (`0x1000278f18`, `vtDelta=0xccc50`, `tableOk=0`), `CLIENT-1` is the live
+  client (`0x10001ec4c8`, `vtable=0x83659d948`, `vtDelta=0xccb60`,
+  `tableOk=1`), `CLIENT-2` is `0x1000a496a0` (`vtDelta=0xccde8`).
+  `MEASURE-CLIENT-PICK` still picks `vtable=0x83659d948|delta=0xccb60|
+  tableOk=1|cycles=38`.
+- `FUNCTION-AP vt=0x83649a6f0|delta=-0x366f8|libLike=1`;
+  `K1-VT stub=-0x31971c8|s4=-0x16bebf8|s6=-0x28d9758|s7=-0x16beb08|
+  candTable=0x836492570`; `K1-CALLABLE-TABLE shapeOk=1`; `K1-ATTR
+  hasSA=1|throw=SyntaxError|back=100%|hasDisplay=1|hasUR=1`.
+- `K1-WIRE cf=0x100027ae80|graph=0x10003aa000|op=7|max=1024|origOp=7|
+  origMax=1024|wtest=0000003b,00000123`.
+- `K1-GOT cand=D|setjmpSlot=0x2a68|setjmp=0x81e73de20|longjmpSlot=0x2a40|
+  longjmp=0x81e73de70|delta=0x50|lib=1`.
+- `K1-CTRL kind=sa|key=4|size=8|opBefore=7|maxBefore=1024|opAfter=6|
+  maxAfter=1024|err=ok` (cycles=119).
+- Step 1: `K1-SYNC-1`, `K1-POST-1`,
+  `MEASURE-K1-EMPTY-OBS arg10=0|c28=0x100|g20ok=1|cfOp=2|cfMax=1024|err=ok`
+  (cycles=133).
+- Step 1b: `K1-SYNC-1B` (`W=0x10003aa400|arg=0x10003aa900`), `K1-POST-1B`,
+  `MEASURE-K1-CALLABLE arg10=0x22|c28=0x100|g78=0|g7c=512|gb0ok=1|g20ok=1|
+  cfOp=2|cfMax=1024|err=ok` (cycles=139).
+- Step 2: `K1-SYNC-2` (`sj=0x81e73de20|buf=0x10003aa800`),
+  `MEASURE-K1-SJ buf=0x10003aa800|rip=0x834e0f68d|rbx=0x1003d0f150|
+  rsp=0x7eff1a818|rbp=0x7eff1a870|r12=1|r13=0x8364b4850|r14=0x1003d0f158|
+  r15=0x7eff1a888|q8=0x00009fe10000037f|cw=0x037f|mx=0x9fe1|c28=0x100|
+  cfOp=2` (cycles=139), then `K1-POST-2`.
+- Step 3: `MEASURE-K1-LJ-PRE` (`lj=0x81e73de70`, same saved rip/rsp),
+  `K1-SYNC-3`, `K1-POST-3`,
+  `MEASURE-K1-LJ-POST returned=1|c28=0x100|cfOp=2|cfMax=1024|err=ok`
+  (cycles=145).
+- `MEASURE-K1-RESTORE table=0x100088c290|expect=0x100088c290|op=7|max=1024|
+  ok=1`; `MEASURE-K1-RESULT cand=D|callOk=1|sjAddr=0x81e73de20|
+  ljAddr=0x81e73de70|sjOk=1|rip=0x834e0f68d|rsp=0x7eff1a818|cw=0x037f|
+  mx=0x9fe1|ljTried=1|cycles=152`; `VERDICT MEASURE_OK cycles=152`.
+
+Cross-boot check against runs 14-16:
+
+- VT deltas agree: `clientAP +0xccde8`, fake client vtable `+0xccb60`,
+  `functionAP -0x366f8`, `candTable -0x3e878`, `stub -0x31971c8`,
+  `s4 -0x16bebf8`, `s6 -0x28d9758`, `s7 -0x16beb08`; callable table slots
+  `s0 -0x31971c8`, `s1 -0x30dbdf8`, `s2 -0x29a9078`; fake client vtable
+  slots `-0x16c33b8`, `-0x16c3058`, `-0x31971c8`, `-0x16bed88`,
+  `-0x16bebf8`, `-0x31971c8`, `-0x28d9758`, `-0x16beb08`; function vtable
+  `s0 -0x31971c8`, `s1 -0x30dbdf8`, `s2 -0x16b1318`.
+- `K1-CTRL`: `key=4|size=8|opBefore=7|opAfter=6|err=ok`; `max` is `1024`
+  here (1024 in runs 14/16, 512 in run 15). Total cycles are `152` again,
+  as in runs 14/15; each step cycle count matches them (`K1-CTRL` 119, steps
+  133/139/145). Run 16 gave `143`, with the same state values.
+- `K1-SJ`/`K1-LJ-POST`: `cw=0x037f`, `mx=0x9fe1`, `c28=0x100`, `r12=1`,
+  `q8=0x00009fe10000037f`, `returned=1`, `cfOp=2` match.
+  `rip - VT = -0x16c175b`, `r13 - VT = -0x1c598`, as in runs 14-16.
+- ASLR slides against run 16: module `+0x73c4000` (VT, candTable, rip),
+  libc `+0x3a58000` (setjmp `0x81ace5e20` -> `0x81e73de20`, longjmp
+  `0x81ace5e70` -> `0x81e73de70`). Against run 14: module `+0x161c8000`,
+  libc `-0xe3f0000`. `MEASURE-GOT-BASE delta=0x1d0000|vtRvaHyp=0x71a0de8|
+  gotRvaHyp=0x7370de8` is unchanged.
+- Heap: `backing`/`graph`/`W`/`BUF`/`ARG` repeat the run 14/16 addresses;
+  `table` is a new value `0x100088c290`; `face` is `0x1002fe8600`;
+  `WEAK-FACE` is `0x1000a496a0` and `WRAPPER-IMPL` is `0x1000a169b0`.
+  `CLIENT-*` bucket order changed (live client at index 1), but
+  `CLIENT-PICK` still selects `delta=0xccb60|tableOk=1`.
+- Dump size varies again: `MEASURE-GOT-DUMP-COUNT 1054` (1100 in run 16,
+  1027 in run 15), `MEASURE-GOT-PAIR50-COUNT 44` (49 in run 16, 47 in run
+  15), `MEASURE-GOT-EXTREST real=5|noise=144` (real=2 in run 16, real=4 in
+  run 15). `MEASURE-GOT-WIN nonzero=109261|moduleLike=84040|ext=1203`.
+
+Four boots now confirm the K1 trigger path, the callable table and candidate D
 on 14.42. `calibrated: false` stays until the offset table is filled and the
 base convention is settled.
