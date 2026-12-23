@@ -141,5 +141,61 @@ These facts support candidate D. They do not prove it: step 2 must give
 
 Candidate D (`setjmp` libc+`0x5de20` @ GOT+`0x2a68`, `longjmp` libc+`0x5de70`
 @ GOT+`0x2a40`) is a real `setjmp`/`longjmp` pair on 14.42. The other nine
-candidates are untested. These values come from one boot and stay
-`calibrated: false`.
+candidates are untested. Run 15 (below) confirms these values on a second
+boot. All stay `calibrated: false`.
+
+## Run 15 (probe v12, second boot): cross-boot confirmation
+
+- `MEASURE-K1-VT stub=-0x31971c8|s4=-0x16bebf8|s6=-0x28d9758|s7=-0x16beb08|
+  W=0x10003c5400|BUF=0x10003c5800|ARG=0x10003c5900|candTable=0x817332570`
+  (VT `0x817370de8`); `CALLABLE-TABLE shapeOk=1`.
+- Step 1: `K1-SYNC-1`, `K1-POST-1`,
+  `MEASURE-K1-EMPTY-OBS arg10=0|c28=0x100|g20ok=1|cfOp=2|cfMax=512|err=ok`
+  (cycles=133).
+- Step 1b: `K1-SYNC-1B`, `K1-POST-1B`,
+  `MEASURE-K1-CALLABLE arg10=0x22|c28=0x100|g78=0|g7c=512|gb0ok=1|g20ok=1|
+  cfOp=2|cfMax=512|err=ok` (cycles=139).
+- Step 2: `K1-SYNC-2` (`sj=0x83fdade20|buf=0x10003c5800`),
+  `MEASURE-K1-SJ buf=0x10003c5800|rip=0x815caf68d|rbx=0x1003c3f3d8|
+  rsp=0x7efb82818|rbp=0x7efb82870|r12=1|r13=0x817354850|r14=0x1003c3f3e0|
+  r15=0x7efb82888|q8=0x00009fe10000037f|cw=0x037f|mx=0x9fe1|c28=0x100|
+  cfOp=2` (cycles=139), then `K1-POST-2`.
+- Step 3: `MEASURE-K1-LJ-PRE` (`lj=0x83fdade70`, same saved rip/rsp),
+  `K1-SYNC-3`, `K1-POST-3`,
+  `MEASURE-K1-LJ-POST returned=1|c28=0x100|cfOp=2|cfMax=512|err=ok`
+  (cycles=145).
+- `MEASURE-K1-RESTORE table=0x1000890290|expect=0x1000890290|op=7|max=512|
+  ok=1`; `MEASURE-K1-RESULT cand=D|callOk=1|sjAddr=0x83fdade20|
+  ljAddr=0x83fdade70|sjOk=1|rip=0x815caf68d|rsp=0x7efb82818|cw=0x037f|
+  mx=0x9fe1|ljTried=1|cycles=152`; `VERDICT MEASURE_OK cycles=152`.
+
+Cross-boot check against run 14:
+
+- VT deltas agree: `stub -0x31971c8`, `s4 -0x16bebf8`, `s6 -0x28d9758`,
+  `s7 -0x16beb08`, `candTable -0x3e878`, `functionAP -0x366f8`,
+  `clientAP +0xccde8`, fake client vtable `+0xccb60`, `clientAP - fakeVt
+  0x288`, `slot4 -0x31971c8`. Function-table candidate slots `s0 -0x31971c8`,
+  `s1 -0x30dbdf8`, `s2 -0x29a9078` agree.
+- `K1-CTRL`: `key=4|size=8|opBefore=7|opAfter=6|err=ok` again; `max` is
+  `512` here and `1024` in run 14 (`maxBefore`/`maxAfter` grow by doubling,
+  so the absolute value depends on the boot's history; `op` steps agree).
+- Step 1 `arg10=0|c28=0x100|g20ok=1|cfOp=2`, step 1b
+  `arg10=0x22|c28=0x100|g78=0|g7c=512|gb0ok=1|g20ok=1|cfOp=2`, matching run
+  14. `cfMax` follows the table `max` (`512` here).
+- `K1-SJ`/`K1-LJ-POST`: `cw=0x037f`, `mx=0x9fe1`, `c28=0x100`, `r12=1`,
+  `q8=0x00009fe10000037f`, `returned=1`, `c28=0x100`, `cfOp=2` match.
+  `rip` is `0x81ec4768d` in run 14 and `0x815caf68d` in run 15; both give
+  `rip - VT = -0x16c175b` (module-like, inside the WebKit image band used by
+  `fr_is_module_like`). `rsp`, `rbx`, `rbp`, `r13`..`r15` change with ASLR;
+  `r13 - VT = -0x1c598` in both.
+- ASLR slides against run 14: module band `-0x8f98000` (VT, candTable, rip),
+  libc band `+0x13280000` (setjmp `0x82cb2de20` -> `0x83fdade20`, longjmp
+  `0x82cb2de70` -> `0x83fdade70`).
+- Heap addresses shift between boots (`table` `0x1000894290` ->
+  `0x1000890290`, `backing` `0x10003a8000` -> `0x10003c3000`, `W`/`BUF`/`ARG`
+  at backing+`0x2400`/`0x2800`/`0x2900`, graph at backing+`0x2000`). The
+  relevant deltas are unchanged.
+
+Two boots now confirm the K1 trigger path, the callable table and candidate D
+on 14.42. `calibrated: false` stays until the offset table is filled and the
+base convention is settled.
