@@ -75,3 +75,32 @@ These facts support candidate D. They do not prove it: step 2 must give
   `m_ptr = graph+0x18`), adds a control trigger with the real table
   (`MEASURE-K1-CTRL`), runs the callable step after step 1, and drops the
   4A..4E stage-vtable probes (4A killed both v10 boots).
+
+## Run 13 (probe v11) and PS5 WebKit 1400 source check
+
+- Control with the real client table: `key=4|size=8|opBefore=7|opAfter=6|
+  maxAfter=1024` (3 live clients of 4 keys; one dead key was removed by
+  `removeNullReferences`). 2 ops per live client (loop `++` plus a
+  `contains` check) fits; hypothesis supported, not proven.
+- `MEASURE-K1-ATTR hasSA=1|throw=SyntaxError|back=100%|hasDisplay=1|hasUR=1`.
+- `MEASURE-K1-VT stub=-0x31971c8|s4=-0x16bebf8|s6=-0x28d9758|s7=-0x16beb08`;
+  `candTable 0x80f6ca570`; `W 0x10003aa400`, `WVT 0x10003aa600`,
+  `BUF 0x10003aa800`, `ARG 0x10003aa900`.
+- `K1-SYNC-1 step=1|relay-ref|kind=sa|W=0x00000010003aa400|cycles=130`, then
+  no `K1-POST-1`, restore or result: v11 step 1 (stage vtable) killed the
+  WebProcess after the fake client passed `contains` and the callback ran.
+- `WebKit_1400.zip` (Sony OSS, 1.6 GB, last modified 2026-10-15) matches
+  the binary layout: `CSSFontFace` has no vptr (`~CSSFontFace()` is
+  non-virtual; a different snapshot has `virtual ~CSSFontFace()`),
+  `m_clients` at +`0x58`, op +`0x60`, max +`0x64`, `m_wrapper` +`0x68`;
+  `CSSFontFaceSet` `m_fontModifiedObservers` at +`0x58`, `m_fontEventClients`
+  +`0x68`; `WeakHashSet::forEach` uses `map(m_set, ...)` (no WeakHashSet op
+  change, so `g78` stays 0) and its `WeakPtr` ref adds 1; `HashTable::clear()`
+  is null-safe. A backport of upstream 5aedb82710
+  (`if (clients.contains(client)) callback(client);`, 2026-07-03) fits the
+  old `WeakHashSet` API. The chain from `contains` to `Function::call` has
+  no null fault, so the stage vtable at `W+0` is the likely fault: a vtable
+  CFI check would reject a stage address point (`.text` is execute-only, so
+  this is not proven). elnino and PR #415 always use the real callable table
+  (`candTable = VT - 0x3e878`); probe v12 does the same and adds the
+  empty-observer-set step.
