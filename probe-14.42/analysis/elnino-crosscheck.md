@@ -105,10 +105,10 @@ These facts support candidate D. They do not prove it: step 2 must give
   (`candTable = VT - 0x3e878`); probe v12 does the same and adds the
   empty-observer-set step.
 
-## Probe v12 runs 14-30 (14.42): seventeen-boot confirmation
+## Probe v12 runs 14-31 (14.42): eighteen-boot confirmation
 
-Seventeen boots confirm the K1 trigger path, the callable table and candidate D on
-14.42 (`VERDICT MEASURE_OK`, total cycles 152/152/143/152/158/140/140/146/152/152/140/152/146/152/149/152/146). All VT-anchored
+Eighteen boots confirm the K1 trigger path, the callable table and candidate D on
+14.42 (`VERDICT MEASURE_OK`, total cycles 152/152/143/152/158/140/140/146/152/152/140/152/146/152/149/152/146/143). All VT-anchored
 deltas agree: `clientAP +0xccde8`, fake client vtable `+0xccb60`,
 `functionAP -0x366f8`, `candTable -0x3e878`, `stub -0x31971c8`,
 `s4 -0x16bebf8`, `s6 -0x28d9758`, `s7 -0x16beb08`; `rip - VT = -0x16c175b`,
