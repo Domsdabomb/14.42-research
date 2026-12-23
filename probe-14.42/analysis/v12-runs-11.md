@@ -1,12 +1,12 @@
-# Probe v12 runs on 14.42 (runs 35+)
+# Probe v12 runs on 14.42 (run 35)
 
-Detailed logs for probe v12, run 35 onward. Runs 14-18 are in
+Detailed logs for probe v12, run 35. Runs 14-18 are in
 `v12-runs.md`, runs 19-20 in `v12-runs-2.md`, runs 21-23 in
 `v12-runs-3.md`, runs 24-25 in `v12-runs-4.md`, runs 26-27 in
 `v12-runs-5.md`, runs 28-29 in `v12-runs-6.md`, runs 30-31 in
 `v12-runs-7.md`, run 32 in `v12-runs-8.md`, run 33 in `v12-runs-9.md`,
-run 34 in `v12-runs-10.md`; reference material and the summary are in
-`elnino-crosscheck.md`.
+run 34 in `v12-runs-10.md`, runs 36+ in `v12-runs-12.md`; reference
+material and the summary are in `elnino-crosscheck.md`.
 
 ## Run 35 (probe v12, twenty-second boot): twenty-second confirmation
 
