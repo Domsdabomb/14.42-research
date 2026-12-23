@@ -196,6 +196,74 @@ Cross-boot check against run 14:
   at backing+`0x2400`/`0x2800`/`0x2900`, graph at backing+`0x2000`). The
   relevant deltas are unchanged.
 
-Two boots now confirm the K1 trigger path, the callable table and candidate D
+## Run 16 (probe v12, third boot): third confirmation
+
+- rid `f1442-mxzldi3x-tgfi40`, `MEASURE-DONE cycles=143/256|beacons=354`.
+- VT `0x82f10cde8`; CF `0x100027ae80`; table `0x1000894290`; face
+  `0x10030e4b40`; `K1-LOCATE backing=0x10003a8000|vecSize=2|nonce=1`;
+  graph `0x10003aa000`; `W`/`BUF`/`ARG` `0x10003aa400`/`a800`/`a900`.
+- `K1-WIRE cf=0x100027ae80|graph=0x10003aa000|op=7|max=1024|origOp=7|
+  origMax=1024|wtest=0000003b,00000123`.
+- `K1-VT stub=-0x31971c8|s4=-0x16bebf8|s6=-0x28d9758|s7=-0x16beb08|
+  candTable=0x82f0ce570`; `K1-CALLABLE-TABLE shapeOk=1`; `K1-ATTR
+  hasSA=1|throw=SyntaxError|back=100%|hasDisplay=1|hasUR=1`.
+- `K1-GOT cand=D|setjmpSlot=0x2a68|setjmp=0x81ace5e20|longjmpSlot=0x2a40|
+  longjmp=0x81ace5e70|delta=0x50|lib=1`.
+- `K1-CTRL kind=sa|key=4|size=8|opBefore=7|maxBefore=1024|opAfter=6|
+  maxAfter=1024|err=ok` (cycles=110).
+- Step 1: `K1-SYNC-1`, `K1-POST-1`,
+  `MEASURE-K1-EMPTY-OBS arg10=0|c28=0x100|g20ok=1|cfOp=2|cfMax=1024|err=ok`
+  (cycles=124).
+- Step 1b: `K1-SYNC-1B` (`W=0x10003aa400|arg=0x10003aa900`), `K1-POST-1B`,
+  `MEASURE-K1-CALLABLE arg10=0x22|c28=0x100|g78=0|g7c=512|gb0ok=1|g20ok=1|
+  cfOp=2|cfMax=1024|err=ok` (cycles=130).
+- Step 2: `K1-SYNC-2` (`sj=0x81ace5e20|buf=0x10003aa800`),
+  `MEASURE-K1-SJ buf=0x10003aa800|rip=0x82da4b68d|rbx=0x10034aea20|
+  rsp=0x7efd3a818|rbp=0x7efd3a870|r12=1|r13=0x82f0f0850|r14=0x10034aea28|
+  r15=0x7efd3a888|q8=0x00009fe10000037f|cw=0x037f|mx=0x9fe1|c28=0x100|
+  cfOp=2` (cycles=130), then `K1-POST-2`.
+- Step 3: `MEASURE-K1-LJ-PRE` (`lj=0x81ace5e70`, same saved rip/rsp),
+  `K1-SYNC-3`, `K1-POST-3`,
+  `MEASURE-K1-LJ-POST returned=1|c28=0x100|cfOp=2|cfMax=1024|err=ok`
+  (cycles=136).
+- `MEASURE-K1-RESTORE table=0x1000894290|expect=0x1000894290|op=7|max=1024|
+  ok=1`; `MEASURE-K1-RESULT cand=D|callOk=1|sjAddr=0x81ace5e20|
+  ljAddr=0x81ace5e70|sjOk=1|rip=0x82da4b68d|rsp=0x7efd3a818|cw=0x037f|
+  mx=0x9fe1|ljTried=1|cycles=143`; `VERDICT MEASURE_OK cycles=143`.
+
+Cross-boot check against runs 14/15:
+
+- VT deltas agree: `stub -0x31971c8`, `s4 -0x16bebf8`, `s6 -0x28d9758`,
+  `s7 -0x16beb08`, `candTable -0x3e878`, `functionAP -0x366f8`,
+  `clientAP +0xccde8`, fake client vtable `+0xccb60`, `clientAP - fakeVt
+  0x288`, `slot4 -0x31971c8`. Function-table candidate slots `s0 -0x31971c8`,
+  `s1 -0x30dbdf8`, `s2 -0x29a9078` agree. Fake client vtable slots
+  `-0x16c33b8`, `-0x16c3058`, `-0x31971c8`, `-0x16bed88`, `-0x16bebf8`,
+  `-0x31971c8`, `-0x28d9758`, `-0x16beb08` agree. Function vtable
+  `s0 -0x31971c8`, `s1 -0x30dbdf8`, `s2 -0x16b1318` agrees.
+- `K1-CTRL`: `key=4|size=8|opBefore=7|opAfter=6|err=ok`; `max` is `1024`
+  here, as in run 14 (512 in run 15), so `max` is not fixed. `cfMax` is
+  `1024` in steps 1/1b/3 and follows the table `max`.
+- `K1-SJ`/`K1-LJ-POST`: `cw=0x037f`, `mx=0x9fe1`, `c28=0x100`, `r12=1`,
+  `q8=0x00009fe10000037f`, `returned=1`, `c28=0x100`, `cfOp=2` match.
+  `rip` gives `rip - VT = -0x16c175b` (module-like), and
+  `r13 - VT = -0x1c598`, as in runs 14/15. `rsp`, `rbx`, `rbp`, `r14`,
+  `r15` change with ASLR and heap layout.
+- ASLR slides against run 15: module `+0x17d9c000` (VT, candTable, rip),
+  libc `-0x250c8000` (setjmp `0x83fdade20` -> `0x81ace5e20`, longjmp
+  `0x83fdade70` -> `0x81ace5e70`). Against run 14: module `+0xee04000`,
+  libc `-0x11e48000`. `MEASURE-GOT-BASE delta=0x1d0000|vtRvaHyp=0x71a0de8|
+  gotRvaHyp=0x7370de8` is the same hypothesis.
+- Heap addresses repeat run 14 values in this boot (`table` `0x1000894290`,
+  `backing` `0x10003a8000`, `W` `0x10003aa400`); `face` is `0x10030e4b40`
+  and `set` is `0x10001ec7f8`.
+- Per-boot timing and dump size vary: total cycles `143` here vs `152` in
+  runs 14/15; each step cycle count is 9 lower (`K1-CTRL` 110 vs 119, steps
+  124/130/136 vs 133/139/145). `MEASURE-GOT-DUMP-COUNT 1100` (1027 in run
+  15), `MEASURE-GOT-PAIR50-COUNT 49` (47 in run 15),
+  `MEASURE-GOT-EXTREST real=2|noise=144` (real=4 in run 15). The state
+  values and deltas do not change.
+
+Three boots now confirm the K1 trigger path, the callable table and candidate D
 on 14.42. `calibrated: false` stays until the offset table is filled and the
 base convention is settled.
