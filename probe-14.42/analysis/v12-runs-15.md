@@ -124,8 +124,8 @@ Cross-boot check against runs 14-38:
   0x10007e1e80` repeat run 28; `weakFace 0x1000ab9928` repeats run 33;
   `WRAPPER-IMPL 0x1000a18830` is new (run 38 `0x1000a18840`); `promise
   0x10009fbc80` repeats runs 32/33/38.
-- Dump size varies again: `MEASURE-GOT-DUMP-1226` and
-  `MEASURE-GOT-DUMP-COUNT 1226` (1226 + 144 noise + 4 real = 1374 = `ext`;
+- Dump size varies again: `MEASURE-GOT-DUMP-COUNT 1226`
+  (1226 + 144 noise + 4 real = 1374 = `ext`;
   run 38 820, run 37 1235), `MEASURE-GOT-PAIR50-COUNT 52` (ties runs
   18/26/29/31-33/37; run 38 39), `MEASURE-GOT-PAIR-COUNT 24`.
   `MEASURE-GOT-WIN nonzero=109260|moduleLike=83868|ext=1374|cycles=71`:
