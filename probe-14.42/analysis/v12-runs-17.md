@@ -7,8 +7,9 @@ Detailed logs for probe v12, run 41. Runs 14-18 are in
 `v12-runs-7.md`, run 32 in `v12-runs-8.md`, run 33 in `v12-runs-9.md`,
 run 34 in `v12-runs-10.md`, run 35 in `v12-runs-11.md`, run 36 in
 `v12-runs-12.md`, run 37 in `v12-runs-13.md`, run 38 in `v12-runs-14.md`,
-run 39 in `v12-runs-15.md`, run 40 in `v12-runs-16.md`; reference
-material and the summary are in `elnino-crosscheck.md`.
+run 39 in `v12-runs-15.md`, run 40 in `v12-runs-16.md`, run 42 in
+`v12-runs-18.md`; reference material and the summary are in
+`elnino-crosscheck.md`.
 
 ## Run 41 (probe v12, twenty-eighth boot): twenty-eighth confirmation
 
