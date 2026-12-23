@@ -54,3 +54,24 @@ the same empty stub as `wk_client_ap` slot 4 (as in elnino: `wk_ret`).
 
 These facts support candidate D. They do not prove it: step 2 must give
 `ok=1` (a real FreeBSD jmp_buf) and step 3 must give `returned=1`.
+
+## Probe v10 run findings (14.42, runs 11/12)
+
+- Both boots: `relay-ref ... arg10=0x21|c28=0x100|g78=0|g7c=512|gb0ok=1|cfOp=2|cfMax=1024`.
+  `c28=0x100` is a balanced ref/deref pair (`Ref<Client>` ctor + vector
+  dtor); `g7c` stays 512, so the fake observer `forEach` cleanup did not
+  run; `g78=0`, so the observer callback did not run.
+- `cfMax` stays 1024 and `cfOp=2` for one fake client: `computeSize()`
+  (`removeNullReferences()`) wrote `op=0`, the loop `++` wrote `op=1`, and
+  one more op took `op` to 2. 14.42 `CSSFontFace::Client` vtable is the old
+  layout (slots 2/5 = empty stub, real `ref`/`deref` at slots 6/7) and
+  `WeakHashSet` has 3 fields with `max` untouched by cleanup (pre-4d7698241f),
+  so the extra op is not a 2.42 cleanup write.
+- Hypothesis (not proven): 14.42 `iterateClients` has
+  `if (clients.contains(client))` before the callback. Old-API
+  `contains(value)` adds one op, then reads `value.weakPtrFactory().m_impl`
+  at fake client+8 (`graph+0x20`, 0 in v10), gets null, and returns false.
+  Probe v11 writes `W64(0x20, graph+0x80)` (fake `WeakPtrImpl` with
+  `m_ptr = graph+0x18`), adds a control trigger with the real table
+  (`MEASURE-K1-CTRL`), runs the callable step after step 1, and drops the
+  4A..4E stage-vtable probes (4A killed both v10 boots).
