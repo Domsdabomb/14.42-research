@@ -1,12 +1,13 @@
-# Probe v12 runs on 14.42 (runs 36+)
+# Probe v12 runs on 14.42 (run 36)
 
-Detailed logs for probe v12, run 36 onward. Runs 14-18 are in
+Detailed logs for probe v12, run 36. Runs 14-18 are in
 `v12-runs.md`, runs 19-20 in `v12-runs-2.md`, runs 21-23 in
 `v12-runs-3.md`, runs 24-25 in `v12-runs-4.md`, runs 26-27 in
 `v12-runs-5.md`, runs 28-29 in `v12-runs-6.md`, runs 30-31 in
 `v12-runs-7.md`, run 32 in `v12-runs-8.md`, run 33 in `v12-runs-9.md`,
-run 34 in `v12-runs-10.md`, run 35 in `v12-runs-11.md`; reference
-material and the summary are in `elnino-crosscheck.md`.
+run 34 in `v12-runs-10.md`, run 35 in `v12-runs-11.md`, runs 37+ in
+`v12-runs-13.md`; reference material and the summary are in
+`elnino-crosscheck.md`.
 
 ## Run 36 (probe v12, twenty-third boot): twenty-third confirmation
 
@@ -102,7 +103,7 @@ Cross-boot check against runs 14-35:
   libc `+0x122c4000` (setjmp `0x811b3de20` -> `0x823e01e20`, longjmp
   `0x811b3de70` -> `0x823e01e70`). Against run 34: module `+0xef4c000`,
   libc `+0x158cc000`. Against run 14: module `+0x12370000`, libc
-  `-0x8cac000`. `MEASURE-GOT-BASE delta=0x1d0000|vtRvaHyp=0x71a0de8|
+  `-0x8d2c000`. `MEASURE-GOT-BASE delta=0x1d0000|vtRvaHyp=0x71a0de8|
   gotRvaHyp=0x7370de8` is unchanged; base hyp `0x82b4d8000`; libc base hyp
   `0x823da4000` (setjmp - `0x5de20`; 160-entry cluster base+`0x490` ..
   base+`0x8ab50`; 56-entry cluster base+`0xd1370` .. base+`0x11fe80`).
