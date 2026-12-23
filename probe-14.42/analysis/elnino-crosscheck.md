@@ -104,3 +104,42 @@ These facts support candidate D. They do not prove it: step 2 must give
   this is not proven). elnino and PR #415 always use the real callable table
   (`candTable = VT - 0x3e878`); probe v12 does the same and adds the
   empty-observer-set step.
+
+## Run 14 (probe v12): candidate D works
+
+- `MEASURE-K1-VT stub=-0x31971c8|s4=-0x16bebf8|s6=-0x28d9758|s7=-0x16beb08|
+  W=0x10003aa400|BUF=0x10003aa800|ARG=0x10003aa900|candTable=0x8202ca570`
+  (VT `0x820308de8`; module slide `+0x10c00000` against run 13).
+- Step 1 `emptyobs`: `K1-SYNC-1`, `K1-POST-1` and
+  `MEASURE-K1-EMPTY-OBS arg10=0|c28=0x100|g20ok=1|cfOp=2|cfMax=1024|err=ok`
+  (cycles=133). `contains`, the `fontPropertyChanged` entry and an empty
+  `forEach` survived with no callable call.
+- Step 1b `callable`: `MEASURE-K1-CALLABLE-TABLE shapeOk=1`
+  (`s0=-0x31971c8`, `s2=-0x29a9078`); `K1-SYNC-1B`, `K1-POST-1B`,
+  `MEASURE-K1-CALLABLE arg10=0x22|c28=0x100|g78=0|g7c=512|gb0ok=1|g20ok=1|
+  cfOp=2|cfMax=1024|err=ok` (cycles=139). The real callable table
+  (`VT - 0x3e878`) and the elnino wrapper layout work on 14.42. v11 died
+  with a stage vtable at `W+0`; v12 does not use one.
+- Step 2 `setjmp`: `K1-SYNC-2` (`sj=0x82cb2de20|buf=0x10003aa800`);
+  `MEASURE-K1-SJ buf=0x10003aa800|rip=0x81ec4768d|rbx=0x1003da7348|
+  rsp=0x7efa8e818|rbp=0x7efa8e870|r12=1|r13=0x8202ec850|r14=0x1003da7350|
+  r15=0x7efa8e888|q8=0x00009fe10000037f|cw=0x037f|mx=0x9fe1|c28=0x100|
+  cfOp=2`, then `K1-POST-2`. The host terminal cuts the preview at 300 chars;
+  `K1-RESULT` gives `sjOk=1`, and step 3 ran, so `res.ok` was true. The
+  jmp_buf has the FreeBSD amd64 shape: saved return address at +0, rbx at
+  +8, rsp at +0x10, rbp at +0x18, r12..r15 at +0x20..+0x38, x87 cw at
+  +0x40 (`0x037f`), mxcsr at +0x44 (`0x9fe1`).
+- Step 3 `longjmp`: `MEASURE-K1-LJ-PRE` (`lj=0x82cb2de70`, same saved
+  rip/rsp), `K1-SYNC-3`, `K1-POST-3`,
+  `MEASURE-K1-LJ-POST returned=1|c28=0x100|cfOp=2|cfMax=1024|err=ok`
+  (cycles=145). `longjmp` resumed the step-2 context and the `sizeAdjust`
+  setter returned to JS.
+- `MEASURE-K1-RESTORE table=0x1000894290|expect=0x1000894290|op=7|max=1024|
+  ok=1`; `MEASURE-K1-RESULT cand=D|callOk=1|sjAddr=0x82cb2de20|
+  ljAddr=0x82cb2de70|sjOk=1|rip=0x81ec4768d|rsp=0x7efa8e818|cw=0x037f|
+  mx=0x9fe1|ljTried=1|cycles=152`; `VERDICT MEASURE_OK cycles=152`.
+
+Candidate D (`setjmp` libc+`0x5de20` @ GOT+`0x2a68`, `longjmp` libc+`0x5de70`
+@ GOT+`0x2a40`) is a real `setjmp`/`longjmp` pair on 14.42. The other nine
+candidates are untested. These values come from one boot and stay
+`calibrated: false`.
