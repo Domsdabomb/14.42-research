@@ -1,6 +1,6 @@
-# Probe v12 runs on 14.42 (run 26 on)
+# Probe v12 runs on 14.42 (runs 26-27)
 
-Detailed logs for probe v12, run 26 onward. Runs 14-18 are in
+Detailed logs for probe v12, runs 26-27. Runs 14-18 are in
 `v12-runs.md`, runs 19-20 in `v12-runs-2.md`, runs 21-23 in
 `v12-runs-3.md`, runs 24-25 in `v12-runs-4.md`; reference material and the
 summary are in `elnino-crosscheck.md`.
@@ -120,3 +120,122 @@ Cross-boot check against runs 14-25:
   the 31-entry cluster and hold libkernel pointers (run 25
   `0x82a747220`/`0x82a745180`, slide `+0x13fec000`), not libc
   errno/strerror; `sj`/`req`/`memcpy` at `0x3e38`/`0x46f8`/`0x4fd0` read 0.
+
+## Run 27 (probe v12, fourteenth boot): fourteenth confirmation
+
+- rid `f1442-mxzrykwv-j515yf`, `MEASURE-DONE cycles=152/256|beacons=325`.
+- VT `0x80ba00de8`; CF `0x100027ae80`; table `0x10008982e0` (new value);
+  set `0x10001ec7f8`; face `0x100303b840`; `K1-LOCATE
+  backing=0x10003a8000|vecSize=2|nonce=1|cycles=116`; graph `0x10003aa000`;
+  `W`/`BUF`/`ARG` `0x10003aa400`/`a800`/`a900`. `MEASURE-FA
+  0x1000715140|strings=400|hitIdx=15|cand=1`; `ACTIVE-FA5 0x10002f1b00`.
+- Bucket order: `CLIENT-0` is `0x1000a51658` (`vtable=0x80bacdbd0`,
+  `vtDelta=0xccde8`, `obsTable=0xc`, `tableOk=0`; `WEAK-FACE`);
+  `CLIENT-1` is the live client (`0x10001ec4c8`, `vtable=0x80bacd948`,
+  `vtDelta=0xccb60`, `obsTable=0x10001cb8f0`,
+  `keys=1|size=8|ent=1|tableOk=1|first=0x10007e1ea0:heap`); `CLIENT-2` is
+  dead (`0x1000278f18`, `vtDelta=0xccc50`, `tableOk=0`).
+  `MEASURE-CLIENT-PICK` still picks
+  `vtable=0x80bacd948|delta=0xccb60|tableOk=1|cycles=38`.
+- `OBSERVER 0x1000278f90`; `OBSERVER-WEAKPTR 0x10007e1ea0`; `WRAPPER
+  0x10007e1e90` (backptr `0x10007e1ea0`, `backOk=1`); `FUNCTION-AP
+  vt=0x80b9ca6f0|delta=-0x366f8|libLike=1|realSelector=0x1000278f00`;
+  `WRAPPER-IMPL 0x1000a228c0`; `WRAPPER weakFace=0x1000a51658|
+  clientAP=0x80bacdbd0|clientAPDelta=0xccde8|clientAPLibLike=1|
+  backing=0x100027ae80|promise=0x10009ffc80|backingIsCf=1`;
+  `HANDOFF-BEGIN cf=0x100027ae80|vt=0x80ba00de8`. `REAL-K` fields: `-0x0
+  0x80b9ca6f0`, `-0x8 0x1000278f00`, `-0x10 0x1400000002`, `-0x18
+  0x1000278f90`; `RELATIONS clientAP-fakeVt=0x288|clientAPDelta=0xccde8|
+  fakeClientVtDelta=0xccb60|functionApDelta=-0x366f8|
+  clientSlot4Delta=-0x31971c8|cycles=68`.
+- `K1-WIRE cf=0x100027ae80|graph=0x10003aa000|graphPtr=0x10003aa03c|
+  origTable=0x10008982e0|table=0x10003aa03c|op=7|max=1024|origOp=7|
+  origMax=1024|wtest=0000003b,00000123|cycles=127`.
+- `K1-VT stub=-0x31971c8|s4=-0x16bebf8|s6=-0x28d9758|s7=-0x16beb08|
+  W=0x10003aa400|BUF=0x10003aa800|ARG=0x10003aa900|candTable=0x80b9c2570`;
+  `K1-CALLABLE-TABLE shapeOk=1`; `K1-ATTR
+  hasSA=1|throw=SyntaxError|back=100%|hasDisplay=1|hasUR=1`.
+- `K1-GOT cand=D|setjmpSlot=0x2a68|setjmp=0x804a61e20|longjmpSlot=0x2a40|
+  longjmp=0x804a61e70|delta=0x50|lib=1|cycles=74`.
+- `K1-CTRL kind=sa|key=4|size=8|opBefore=7|maxBefore=1024|opAfter=6|
+  maxAfter=1024|err=ok|cycles=119`.
+- Step 1: `K1-SYNC-1` (cycles=130), `K1-POST-1`,
+  `MEASURE-K1-EMPTY-OBS arg10=0|c28=0x100|g20ok=1|cfOp=2|cfMax=1024|err=ok`
+  (cycles=133).
+- Step 1b: `K1-SYNC-1B` (`W=0x10003aa400|arg=0x10003aa900`, cycles=136),
+  `K1-POST-1B`, `MEASURE-K1-CALLABLE arg10=0x22|c28=0x100|g78=0|g7c=512|
+  gb0ok=1|g20ok=1|cfOp=2|cfMax=1024|err=ok` (cycles=139).
+- Step 2: `K1-SYNC-2` (`sj=0x804a61e20|buf=0x10003aa800`, cycles=139),
+  `MEASURE-K1-SJ buf=0x10003aa800|rip=0x80a33f68d|rbx=0x1003d7f2c0|
+  rsp=0x7efa4e818|rbp=0x7efa4e870|r12=1|r13=0x80b9e4850|r14=0x1003d7f2c8|
+  r15=0x7efa4e888|q8=0x00009fe10000037f|cw=0x037f|mx=0x9fe1|c28=0x100|
+  cfOp=2`, then `K1-POST-2`.
+- Step 3: `MEASURE-K1-LJ-PRE` (`lj=0x804a61e70`, same saved rip/rsp,
+  cycles=142), `K1-SYNC-3`, `K1-POST-3`,
+  `MEASURE-K1-LJ-POST returned=1|c28=0x100|cfOp=2|cfMax=1024|err=ok`
+  (cycles=145).
+- `MEASURE-K1-RESTORE table=0x10008982e0|expect=0x10008982e0|op=7|max=1024|
+  ok=1` (cycles=152); `MEASURE-K1-RESULT cand=D|callOk=1|
+  sjAddr=0x804a61e20|ljAddr=0x804a61e70|sjOk=1|rip=0x80a33f68d|
+  rsp=0x7efa4e818|cw=0x037f|mx=0x9fe1|ljTried=1|cycles=152`; `VERDICT
+  MEASURE_OK cycles=152`.
+
+Cross-boot check against runs 14-26:
+
+- VT deltas agree: `clientAP +0xccde8`, fake client vtable `+0xccb60`,
+  `functionAP -0x366f8`, `candTable -0x3e878`, `stub -0x31971c8`,
+  `s4 -0x16bebf8`, `s6 -0x28d9758`, `s7 -0x16beb08`; callable table slots
+  `s0 -0x31971c8`, `s1 -0x30dbdf8`, `s2 -0x29a9078`; fake client vtable
+  slots `-0x16c33b8`, `-0x16c3058`, `-0x31971c8`, `-0x16bed88`,
+  `-0x16bebf8`, `-0x31971c8`, `-0x28d9758`, `-0x16beb08`; function vtable
+  `s0 -0x31971c8`, `s1 -0x30dbdf8`, `s2 -0x16b1318`.
+- `K1-CTRL`: `key=4|size=8|opBefore=7|opAfter=6|err=ok`; `max` is `1024`
+  here (1024 in runs 14/16/17/18/20/22/24/25/26/27, 512 in runs
+  15/19/21/23). Total cycles are `152` again (7th time; 140 in runs
+  19/20/24, 146 in runs 21/26, 143 run 16, 158 run 18). The split matches
+  run 25 (`K1-CTRL` 119, `K1-SYNC-1` 130, steps 133/136/139/142/145,
+  restore 152).
+- `K1-SJ`/`K1-LJ-POST`: `cw=0x037f`, `mx=0x9fe1`, `c28=0x100`, `r12=1`,
+  `q8=0x00009fe10000037f`, `returned=1`, `cfOp=2` match.
+  `rip - VT = -0x16c175b`, `r13 - VT = -0x1c598`, as in runs 14-26.
+  `rbx=0x1003d7f2c0` and `rsp=0x7efa4e818` change per boot (run 26:
+  `0x1003e6ec18`/`0x7ef30e818`).
+- ASLR slides against run 26: module `-0x14058000` (VT, candTable, rip),
+  libc `-0x309f0000` (setjmp `0x835451e20` -> `0x804a61e20`, longjmp
+  `0x835451e70` -> `0x804a61e70`). Against run 14: module `-0x14908000`,
+  libc `-0x280cc000`. `MEASURE-GOT-BASE delta=0x1d0000|vtRvaHyp=0x71a0de8|
+  gotRvaHyp=0x7370de8` is unchanged; base hyp `0x804860000`; libc base hyp
+  `0x804a04000` (setjmp - `0x5de20`).
+- Heap: `CF` is `0x100027ae80` (as runs 14-17, 19-21, 23-26); `table`
+  `0x10008982e0` (new; run 26 `0x10001cb620`); `backing` `0x10003a8000`
+  (as runs 14/16/17/19-21/23-25); graph/`W`/`BUF`/`ARG` keep the
+  backing+`0x2000`/`0x2400`/`0x2800`/`0x2900` offsets. The live client is
+  `CLIENT-1` (4th time, after runs 17/20/21/26); `CLIENT-PICK` still gives
+  `delta=0xccb60|tableOk=1`.
+- Dump size varies again: `MEASURE-GOT-DUMP-COUNT 967` (825 run 24, 1047
+  run 25, 1235 run 26), `MEASURE-GOT-PAIR50-COUNT 37` (33 run 24, 47 run
+  25, 52 run 26), `MEASURE-GOT-PAIR-COUNT 24`, `MEASURE-GOT-EXTREST
+  real=4|noise=144|noiseMin=0x800000000|noiseMax=0x800000101|
+  noiseSlotMin=0xa8b0|noiseSlotMax=0x2a0a0` (`EXTREST-0`: `0x1b268@
+  0x880e2d020`, `0x272a8@0x880f26c40`, `0x272d0@0x880f24ba0`,
+  `0x27390@0x880dd8020`). `MEASURE-GOT-WIN nonzero=109260|moduleLike=84127|
+  ext=1115`: `moduleLike + ext` is 85242 again (as runs 24/25; 85239 run
+  26); `ext` is 1115 (973 run 24, 1195 run 25, 1381 run 26).
+- Cluster set: the external `MEASURE-GOT-BEST` is the 34-entry cluster
+  again (`n=34|span=0x2c3a0|first=0x8219284f0|firstSlotDelta=0x1d2b88|
+  last=0x821954890`; `GOT-CL-5`; `LK-CL-0..5` list 34 entries at slots
+  `0x1d2ac0..0x1d2bc8`), slide `-0x7264000` against run 26
+  (`0x828b8c4f0..`), not the module (`-0x14058000`) or libc
+  (`-0x309f0000`) slide. The 31-entry/`0x478e0` cluster is present but
+  module-like (not in the external list), as in run 25: the GOT dump
+  reads `0x1d2980@0x832b4ec90` ... `0x1d29b0@0x832b96570` (slots
+  `0x1d2930..0x1d2a38`), slide `-0xbbd4000` against run 26
+  (`0x83e722c90..`). The 142-entry/`0x64c90` cluster is external again
+  (`GOT-CL-1`, `0x80f3203b0..0x80f385040`), slide `-0x2efe0000` against
+  run 26 (`0x83e3003b0..0x83e365040`); `GOT-LJ lj=0x1d2828@0x80f333d90`
+  (same image). Slots `0x1d2950`/`0x1d2970` read `0x832b5f220`/
+  `0x832b5d180`, inside the 31-entry cluster image (run 26
+  `0x83e733220`/`0x83e731180`), not libc errno/strerror; no cluster near
+  the libc base `0x804a04000` is external (as run 24, the libc slots read
+  as module-like; not proven); `sj`/`req`/`memcpy` at
+  `0x3e38`/`0x46f8`/`0x4fd0` read 0.
