@@ -1,8 +1,10 @@
 # Probe v14: 14.42 port of the galberik-userland-2.0 userland chain
 
-Status: code + docs only. The console has not run probe v14 yet. Probe v13
-(step 4 G1 test, setcontext scan) was committed but also not run. Every
-14.42 value below is a candidate until the next host log arrives.
+Status: probe v14 ran on the console as run 44 (2026-12-24):
+`VERDICT MEASURE_OK pid=613 nret=0`. The full chain returned cleanly; the
+log is in `analysis/v14-run-44.md`. This is one boot. Probe v13 (step 4 G1
+test, setcontext scan) was committed but not run. The 14.42 offset values
+stay `calibrated:false` until more boots agree.
 
 ## 1. Goal and source
 
@@ -52,8 +54,8 @@ anchors were cross-checked against our own 14.42 runs:
 The other WebKit `.text` gadget RVAs in the same profile (`wk_ret`,
 `wk_pop_*`, `wk_pivot 0x2acc47e`, `wk_leave_ret 0xeeec`, etc.) come from
 the galberik repo. Its README says 14.42 was validated on device (author's
-claim; one commit, created 2026-12-23). We have not executed these gadgets
-through our probe yet.
+claim; one commit, created 2026-12-23). Run 44 executed these gadgets
+through our probe: the ROP returned and stored `pid=613`, `nret=0`.
 
 ### elnino 14.40/14.42 cross-check (2026-12-24)
 
@@ -206,6 +208,9 @@ only needs a returned trigger and a nonzero PID.
   `noTrigger` and `badLeak` failure paths: `MOCK OK`. It checks the full
   38-qword chain against an independent expected list, the fake
   Font/cairo fields, request magic/tag/text, and the beacons/verdict.
+- Console run 44 (2026-12-24): passed. `VERDICT MEASURE_OK pid=613
+  nret=0`, `finalHit=1`, `hitIdx=7`, all 38 ROP qwords match the formula;
+  full log and notes in `analysis/v14-run-44.md`.
 - Static comparison of every constant and stage against the galberik repo
   files `profiles.js`, `notify.js`, `rop.js`, `heap.js`, `fake.js`,
   `calibrate.js`, `exploit.js`.
@@ -222,6 +227,7 @@ for the console run.
   part (magic/tag/text) is inside the 828-char chunk; the rest is adjacent
   heap, as in the upstream chain.
 - Ported from an author-validated project (14.42 "validated on device" in
-  its README); our own console run is still missing.
+  its README). Our own console run 44 passed (one boot); a second boot
+  should confirm it across ASLR and heap layouts.
 - `.text` gadget RVAs are not measurable from the probe (execute-only
   reads); they come from the galberik profile only.
