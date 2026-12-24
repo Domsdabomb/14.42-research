@@ -12,7 +12,12 @@ CF+`0x58` restores (`ok=1`).
 Probe v13 (step 4 `setjmp+0x1b` G1 test + setcontext GOT scan) was committed
 but never run. **Runs 44+ use probe v14**: a port of the full userland chain
 from <https://github.com/Andrew-dll/galberik-userland-2.0> (MIT, by
-Andriushka.exe / Andrew-dll) for 14.42. It is not run on the console yet.
+Andriushka.exe / Andrew-dll) for 14.42.
+
+**Run 44 (v14, 2026-12-24) passed:** `VERDICT MEASURE_OK pid=613 nret=0`.
+The chain ran from the UAF trigger through the 38-qword ROP and returned
+cleanly; the host log is in `analysis/v14-run-44.md`. This is one boot; the
+on-screen notification is not in the host log.
 
 The v14 port uses the same `CSSSegmentedFontFace::fontRanges()` UAF entry,
 then runs the galberik chain end to end: leak the 0x350 chunk, corrupt the
@@ -38,6 +43,7 @@ galberik profile, not from our scans).
 `galberik-test-v1.js`, and calls `galberik_probe_main()`. It runs the
 galberik chain from a clean WebContent state; `fontseg-1442.js`,
 `got-scan-v6.js`, `setctx-scan-v1.js` and the k1 files are not loaded.
+Run 44 passed with these files; see `analysis/v14-run-44.md`.
 
 14.42 profile: `GB_OFFSETS_14_42` copies the galberik `OFFSETS_14_40` set
 (its `PROFILES['14.42']`). Two anchors agree with our runs:
@@ -139,6 +145,7 @@ probe-14.42/
   src/measure/k1-diag-v9.js           v13 attr probe, sync marks, steps 1-4
   src/measure/k1-test-v9.js           v13 control, steps 1-4 (not loaded in v14)
   analysis/v14-galberik-port.md       v14 port, offsets, ROP, log guide
+  analysis/v14-run-44.md              run 44: v14 chain works (MEASURE_OK pid=613)
   analysis/v13-g1-setcontext-plan.md  v13 plan (not run)
   analysis/analyze.py, run5_dump.txt  run 5 GOT analyzer + raw dump
   analysis/elnino-crosscheck.md       elnino K1/GOT/libc comparison
@@ -232,17 +239,16 @@ Candidate D (`setjmp` libc+`0x5de20` @ GOT+`0x2a68`, `longjmp` libc+`0x5de70`
 
 ## Risks and limits
 
-- **v14 is not console-tested.** The galberik repo claims 14.42 validation
-  on device; that is the author's claim, not our run.
-- **FontRanges entry may be patched.** If 14.42 patched the reentrancy bug,
-  v14 stops with `MEASURE-GB-TRIGGER` getterCalls=0 or `MEASURE-GB-LEAK
-  ok=0`.
+- **v14 passed one boot (run 44).** One boot proves the chain on that
+  ASLR/heap layout. A second boot should confirm it across boots.
+- **FontRanges entry is open on 14.42.** Run 44 triggered and leaked; the
+  check stays for other boots (`getterCalls=0` means the trigger changed).
 - **Text is execute-only for reads.** `.text` reads kill the WebProcess;
-  the WebKit gadget RVAs are not measured here. Execution of the ROP through
-  `wk_pivot` and `wk_leave_ret` is the main unknown on the console.
-- **Heap calibration is fixed** (`keysInGetter=5`, `spray=32`,
-  `finalSpray=64`, same as the galberik repo). A miss gives the diag rows;
-  tune only from a log.
+  the WebKit gadget RVAs are not measured here. Run 44 executed the ROP
+  through `wk_pivot` and `wk_leave_ret` and returned cleanly.
+- **Heap calibration in run 44** (`keysInGetter=5`, `spray=32`,
+  `finalSpray=64`, same as the galberik repo): leak hit at index 11, final
+  hit at `1:1`. A miss gives the diag rows; tune only from a log.
 - **GOT base is a candidate** (`0x1d0000` from the libkernel cluster); the
   v14 chain does not depend on it (it reads `wk_errno_got` directly).
 - **Userland only.** No kernel read/write, no root, no ELF loader; a
@@ -253,13 +259,12 @@ Candidate D (`setjmp` libc+`0x5de20` @ GOT+`0x2a68`, `longjmp` libc+`0x5de70`
 
 ## Next steps after the log
 
-1. **Run probe v14 (runs 44+).** Read `VERDICT`/`MEASURE-GB-*`: success is
-   `MEASURE_OK pid=<n> nret=0` plus the on-screen notification. On failure,
-   use the last `GB-SYNC-*` mark and the abort/diag beacons.
-2. If the full chain works, record the run in `analysis/` and keep
-   `calibrated:false` until the values are confirmed across boots.
-3. Optional follow-ups: test `wk_pivot` through the v13 K1 wrapper if the
-   final trigger dies; fill `src/firmware/offsets/14.42.js` with the
-   VT-anchored deltas (runs 5-43 agree) without marking it calibrated.
+1. **Run probe v14 again (run 45)** to confirm the chain on a second boot.
+   Check the PS5 screen for the notification `POC, Hi my PS5!`.
+2. Record each new run in `analysis/v14-run-<n>.md`.
+3. Optional follow-up: fill `src/firmware/offsets/14.42.js` with the
+   values run 44 confirmed (WebKit base anchor `0x3198de8`, `wk_errno_got
+  0x336a3c0`, libkernel offsets) without marking it calibrated until more
+   boots agree.
 4. A kernel stage is still separate work (14.42 kernel values are not
-   public).
+   public). This chain is userland only.
