@@ -125,3 +125,26 @@ Per-run details: `analysis/v12-runs.md`, `analysis/v12-runs-2.md`,
 
 `calibrated: false` stays until the offset table is filled and the base
 convention is settled.
+
+## elnino 14.42 support (2026-12-24): placeholder only
+
+- Commit `aa3434308d` ("firmware: Add support for PS5 firmware version
+  14.42") only appends `'14.42'` to `SUPPORTED_FIRMWARES`.
+- The 14.42 files come from `fbbbc814a3` ("Maybe 14.42 also works?"):
+  `offsets/14.42.js` is `calibrated:false`. Most entries are old 14.20/14.23
+  values (`wk_function_ap 0x7162570`, `wk_ret 0x4021750`, `wk_pivot
+  0x6ad821e`, ...); `wk_client_ap 0x726dbd0`, `wk_fake_client_vtable
+  0x726d948`, `wk_client_font_property_changed 0x4009c20` and
+  `wk_function_slot2 0x47f7d70` are earlier 14.40 draft values with the old
+  base bias. `0x726dbd0 - 0x3198de8 = +0x40d4de8`, not the `+0xccde8` that
+  our 14.42 runs measure. There is no 14.42 console measurement.
+- The merged 14.40 table (PR #39, `d53b08f329`, "measured on retail 14.40")
+  agrees with our 14.42 K1 deltas from `vtable_css_font_accessor 0x3198de8`:
+  `wk_client_ap 0x3265bd0` = `+0xccde8`, `wk_fake_client_vtable 0x3265948`
+  = `+0xccb60`, `wk_function_ap 0x315a570` = `-0x3e878`,
+  `wk_function_slot2 0x7efd70` = `-0x29a9078`. Its 11 shared gadget RVAs
+  match galberik's `OFFSETS_14_40` (`wk_pivot 0x2acc47e`, `wk_ret 0x2bc4`,
+  pops, `wk_store_rax_ret 0x413da`, `wk_errno_got 0x336a3c0`, `lk_errno
+  0xf890`, `lk_notify 0x49a0`). This supports the 14.40 base; it does not
+  prove the 14.42 gadget bytes. Galberik-only entries remain single-source.
+- Probe v14 uses the galberik set, not the elnino 14.42 file.
