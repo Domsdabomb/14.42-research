@@ -78,7 +78,7 @@ async function main() {
   if (OFFSETS.calibrated !== false) {
     throw new Error('14.42 offsets must stay calibrated:false until measured on the console');
   }
-  logger.info('offsets: 14.42 placeholders (calibrated:false); probe does not consume them');
+  logger.info('offsets: 14.42 placeholders (calibrated:false); v14 galberik port uses its own profile');
 
   await load_script(`src/firmware/calibration/${FW_VERSION}.js`);
   if (typeof GEOMETRY === 'undefined' || GEOMETRY.firmware !== FW_VERSION) {
@@ -89,14 +89,13 @@ async function main() {
   }
   logger.info('geometry: 14.42 placeholders (calibrated:false); fontRanges probe does not use them');
 
-  await load_script('src/measure/fontseg-1442.js');
-  await load_script('src/measure/got-scan-v6.js');
-  await load_script('src/measure/setctx-scan-v1.js');
-  await load_script('src/measure/k1-fixture-v7.js');
-  await load_script('src/measure/k1-locate-v7.js');
-  await load_script('src/measure/k1-diag-v9.js');
-  await load_script('src/measure/k1-test-v9.js');
-  await fontseg_measure_main();
+  // Probe v14: full galberik-userland-2.0 userland chain port (14.42).
+  // The v13 fontseg/got-scan/setctx/k1 files stay in the tree but are not
+  // loaded: v14 runs the galberik chain from a clean WebContent state.
+  await load_script('src/measure/galberik-prims-v1.js');
+  await load_script('src/measure/galberik-rop-v1.js');
+  await load_script('src/measure/galberik-test-v1.js');
+  await galberik_probe_main();
 }
 //#endregion
 
